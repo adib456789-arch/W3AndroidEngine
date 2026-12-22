@@ -10,6 +10,8 @@ public final class LauncherBoard {
 	public static final int UI_MAX = 150;
 	/** Above this interface scale the tablet layout no longer fits a window and the compact one takes over. */
 	public static final int UI_TABLET_MAX = 115;
+	/** The space between a fact's label and its value, in the text's own size. */
+	public static final float FACT_GAP = 0.5f;
 
 	public final boolean tablet;
 	/** The phone shows the profile on Home only and its sections start at the top; the tablet keeps it above them. */
@@ -336,6 +338,14 @@ public final class LauncherBoard {
 			left += w[i] + gap;
 		}
 		return true;
+	}
+
+	/**
+	 * The width a fact's label takes of its row: all it needs, so the value beside it never runs into it, but never so
+	 * much that no value is left to read.
+	 */
+	public static float factLabelWidth(final float textW, final float rowW) {
+		return Math.min(textW, rowW * 0.7f);
 	}
 
 	/** The left edge of the campaign list on the campaign page, in content coordinates. */

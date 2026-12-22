@@ -349,6 +349,7 @@ final class MeleeUIInput {
 		this.ui.commands.setDraggingItem(null);
 		if (unit == null) {
 			this.ui.commands.clearCommandCard();
+			this.ui.commands.clearInventory();
 			this.ui.rootFrame.setText(this.ui.simpleNameValue, "");
 			this.ui.rootFrame.setText(this.ui.unitLifeText, "");
 			this.ui.rootFrame.setText(this.ui.unitManaText, "");
@@ -2359,6 +2360,34 @@ final class MeleeUIInput {
 		}
 	}
 
+	/** The unit that leads the selection once the lead has left it: one of its kind, else the first. */
+	static RenderUnit nextLead(final List<RenderUnit> left, final RenderUnit lead) {
+		for (final RenderUnit unit : left) {
+			if (unit.groupsWith(lead)) {
+				return unit;
+			}
+		}
+		return left.isEmpty() ? null : left.get(0);
+	}
+
+	/**
+	 * The panel and the card belong to the lead, which the frame looks up in the selection. A unit of the same kind
+	 * takes over with the menu and the command that are open.
+	 */
+	private void passLead(final RenderUnit lead) {
+		final RenderUnit next = nextLead(this.ui.selectedUnits, lead);
+		if ((next == null) || !next.groupsWith(lead)) {
+			selectUnit(next);
+			return;
+		}
+		lead.getSimulationUnit().removeStateListener(this.ui);
+		this.ui.selectedUnit = next;
+		this.ui.commands.setDraggingItem(null);
+		next.getSimulationUnit().addStateListener(this.ui);
+		this.ui.infoPanel.waitPortraitForFrame(next);
+		this.ui.infoPanel.reloadSelectedUnitUI(next);
+	}
+
 	private final class MultiSelectUnitStateListener implements CUnitStateListener {
 		private final RenderUnit sourceUnit;
 		private int index;
@@ -2387,7 +2416,13 @@ final class MeleeUIInput {
 				return;
 			}
 			if (view.isDead()) {
-				removeSourceUnitFromSelection();
+				if (this.sourceUnit == MeleeUIInput.this.ui.selectedUnit) {
+					MeleeUIInput.this.ui.runSimulationDriven(
+							MeleeUIInput.this.ui.infoPanel::removeSubGroupHighlightSelectedUnitFromSelection);
+				}
+				else {
+					removeSourceUnitFromSelection();
+				}
 			}
 			else {
 				MeleeUIInput.this.ui.selectedUnitFrames[this.index].setLifeRatioRemaining(view.lifeRatio());
@@ -2397,8 +2432,7 @@ final class MeleeUIInput {
 		@Override
 		public void hideStateChanged() {
 			MeleeUIInput.this.ui.unitStateChanged(this.sent, MeleeUI.UNIT_HIDDEN, () -> {
-				final UnitFrameView view = MeleeUIInput.this.ui.unitView;
-				if (!this.disposed && view.unit(this.sourceUnit) && view.isHiddenFromLocal()) {
+				if (!this.disposed && MeleeUIInput.this.ui.unitView.leavesSelection(this.sourceUnit)) {
 					removeSourceUnitFromSelection();
 				}
 			});
@@ -2412,7 +2446,12 @@ final class MeleeUIInput {
 				MeleeUIInput.this.multiSelectUnitStateListeners.get(i).index--;
 			}
 			dispose();
-			MeleeUIInput.this.ui.infoPanel.reloadSelectedUnitUI(MeleeUIInput.this.ui.selectedUnit);
+			if (this.sourceUnit == MeleeUIInput.this.ui.selectedUnit) {
+				passLead(this.sourceUnit);
+			}
+			else {
+				MeleeUIInput.this.ui.infoPanel.reloadSelectedUnitUI(MeleeUIInput.this.ui.selectedUnit);
+			}
 		}
 
 		@Override

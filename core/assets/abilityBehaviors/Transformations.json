@@ -1314,6 +1314,12 @@
 				"id": "BEme"
 			}
 		},
+		"specialFields": {
+			"formEndsWithBuff": {
+				"type": "rawBoolean",
+				"value": "true"
+			}
+		},
 		"displayFields": {
 			"toggleable": {
 				"type": "rawBoolean",

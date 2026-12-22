@@ -10,6 +10,7 @@ import com.badlogic.gdx.math.Rectangle;
 import com.etheller.warsmash.units.GameObject;
 import com.etheller.warsmash.util.War3ID;
 import com.etheller.warsmash.util.WarsmashConstants;
+import com.etheller.warsmash.viewer5.handlers.w3x.save.SavedFormerly;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CHarmfulAreas;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.timers.CTimer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation;
@@ -153,14 +154,30 @@ public class CAbilityBlizzard extends CAbilityPointTargetSpellBase implements CC
 		if (this.damageTick >= 0) {
 			final int remaining = this.damageTick - game.getGameTurnTick();
 			this.damageTick = -1;
-			final CTimer lateWave = new CTimer() {
-				@Override
-				public void onFire(final CSimulation simulation) {
-					damageWave(simulation, unit, target);
-				}
-			};
+			final CTimer lateWave = new LateWave(this, unit, target);
 			lateWave.setTimeoutTime(Math.max(0, remaining) * WarsmashConstants.SIMULATION_STEP_TIME);
 			lateWave.start(game);
+		}
+	}
+
+	/** A class of its own, as saves keep it: the number of an anonymous one changes with the next edit above it. */
+	private static final class LateWave extends CTimer {
+		@SavedFormerly("this$0")
+		private final CAbilityBlizzard ability;
+		@SavedFormerly("val$unit")
+		private final CUnit caster;
+		@SavedFormerly("val$target")
+		private final AbilityTarget target;
+
+		private LateWave(final CAbilityBlizzard ability, final CUnit caster, final AbilityTarget target) {
+			this.ability = ability;
+			this.caster = caster;
+			this.target = target;
+		}
+
+		@Override
+		public void onFire(final CSimulation simulation) {
+			this.ability.damageWave(simulation, this.caster, this.target);
 		}
 	}
 

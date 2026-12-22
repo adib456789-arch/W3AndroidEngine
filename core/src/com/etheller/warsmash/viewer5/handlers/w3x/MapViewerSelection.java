@@ -509,12 +509,14 @@ final class MapViewerSelection {
 		RenderWidget tree = null;
 		float treeDepth = Float.MAX_VALUE;
 		War3MapViewer.intersectionHeap2.set(ray[3], ray[4], ray[5]);
+		final PresentationClock clock = viewer.getPresentation();
+		final SimFrame frame = clock == null ? null : clock.frameBefore();
 		for (final RenderWidget unit : viewer.widgets) {
 			final MdxComplexInstance instance = unit.getInstance();
 			if (!instance.shown() || rayMissesPickReach(War3MapViewer.gdxRayHeap, unit, instance)) {
 				continue;
 			}
-			if (isPickedByVolume(viewer, unit)) {
+			if (isPickedByVolume(unit, clock != null, frame)) {
 				if (instance.shown() && instance.isVisible(viewer.worldScene.camera)
 						&& filter.call(unit.getSimulationWidget())
 						&& intersectRayWithTreePickVolume(War3MapViewer.gdxRayHeap, unit, War3MapViewer.intersectionHeap)
@@ -626,20 +628,32 @@ final class MapViewerSelection {
 	 * same tree whichever graphics set draws it: the models of the graphics packages have bones that move the mesh
 	 * away from where a picking pass reads it, and the Classic ones pick on their meshes.
 	 */
-	private static boolean isPickedByVolume(final War3MapViewer viewer, final RenderWidget widget) {
+	private static boolean isPickedByVolume(final RenderWidget widget, final boolean framed, final SimFrame frame) {
 		if (!(widget instanceof RenderDestructable) || (widget.getSelectionScale() <= 0)) {
 			return false;
 		}
-		final CDestructable tree = ((RenderDestructable) widget).getSimulationDestructable();
-		final PresentationClock clock = viewer.getPresentation();
-		final SimFrame frame = clock == null ? null : clock.frameBefore();
-		if (clock != null) {
+		final RenderDestructable renderTree = (RenderDestructable) widget;
+		final CDestructable tree = renderTree.getSimulationDestructable();
+		if (framed) {
 			// the frame on screen says whether the tree stands and is one (the simulation may be steps ahead)
-			final int row = frame == null ? -1 : frame.trees.indexOf(tree.getHandleId(), tree.getCreationSerial());
+			final int row = frame == null ? -1 : treeRow(renderTree, tree, frame.trees);
 			return (row >= 0) && ((frame.trees.flags[row] & WorldObjectFrameState.DEAD) == 0)
 					&& ((frame.trees.flags[row] & WorldObjectFrameState.TREE) != 0);
 		}
 		return !tree.isDead() && tree.getDestType().getTargetedAs().contains(CTargetType.TREE);
+	}
+
+	/** The row of the tree in the frame: the row it had in the last frame, which holds while the trees stand, or a search. */
+	private static int treeRow(final RenderDestructable renderTree, final CDestructable tree,
+			final WorldObjectFrameState trees) {
+		final int hint = renderTree.treeRowHint;
+		if ((hint >= 0) && (hint < trees.count) && (trees.handle[hint] == tree.getHandleId())
+				&& (trees.serial[hint] == tree.getCreationSerial())) {
+			return hint;
+		}
+		final int row = trees.indexOf(tree.getHandleId(), tree.getCreationSerial());
+		renderTree.treeRowHint = row;
+		return row;
 	}
 
 	static boolean intersectRayWithTreePickVolume(final Ray ray, final RenderWidget widget, final Vector3 out) {
@@ -831,7 +845,7 @@ final class MapViewerSelection {
 			final CDestructable tree = widget.getSimulationDestructable();
 			final float treeX;
 			final float treeY;
-			final int row = frame == null ? -1 : frame.trees.indexOf(tree.getHandleId(), tree.getCreationSerial());
+			final int row = frame == null ? -1 : treeRow(widget, tree, frame.trees);
 			if (frame != null) {
 				if (row < 0) {
 					continue;

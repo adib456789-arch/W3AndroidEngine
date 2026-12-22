@@ -517,9 +517,8 @@ public final class VirtualFileSystem {
 		if (currentNode instanceof PrefixNode) {
 			final PrefixNode prefixNode = (PrefixNode) currentNode;
 
-			final int childCount = prefixNode.getNodeCount();
-			for (int index = 0; index < childCount; index += 1) {
-				recursiveFilePathRetrieve(currentPathFragments, resultList, prefixNode.getNode(index));
+			for (final PathNode child : prefixNode.readNodes()) {
+				recursiveFilePathRetrieve(currentPathFragments, resultList, child);
 			}
 		} else if (currentNode instanceof FileNode) {
 			final FileNode fileNode = (FileNode) currentNode;
@@ -591,13 +590,15 @@ public final class VirtualFileSystem {
 		if (node instanceof PrefixNode) {
 			// apply binary search to prefix node to find next node
 			final PrefixNode prefixNode = (PrefixNode) node;
-			final int childCount = prefixNode.getNodeCount();
+			final byte[] fragment = pathFragments[fragmentIndex];
+			final PathNode[] children = prefixNode
+					.readNodes(fragmentOffset < fragment.length ? Byte.toUnsignedInt(fragment[fragmentOffset]) : -1);
 
 			int low = 0;
-			int high = childCount - 1;
+			int high = children.length - 1;
 			while (low <= high) {
 				final int middle = (low + high) / 2;
-				final PathNode searchNode = prefixNode.getNode(middle);
+				final PathNode searchNode = children[middle];
 				final int result = compareNodePathFragments(pathFragments, fragmentIndex, fragmentOffset, searchNode);
 
 				if (result == 0) {

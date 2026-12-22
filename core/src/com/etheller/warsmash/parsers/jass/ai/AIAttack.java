@@ -765,6 +765,7 @@ final class AIAttack {
 					continue;
 				}
 				if (unit.order(ai.simulation, OrderIds.attack, goalUnit)) {
+					ai.simulation.onSentAgainst(unit, goalUnit);
 					ai.orderedTargets.put(unit, goalUnit);
 					attack.markOrdered(unit);
 					continue;
@@ -790,6 +791,7 @@ final class AIAttack {
 				for (final Iterator<CUnit> iterator = toGoal.iterator(); iterator.hasNext();) {
 					final CUnit unit = iterator.next();
 					if (unit.order(ai.simulation, OrderIds.attack, target)) {
+						ai.simulation.onSentAgainst(unit, target);
 						ai.orderedTargets.put(unit, target);
 						attack.markOrdered(unit);
 						iterator.remove();
@@ -844,6 +846,7 @@ final class AIAttack {
 			if (((order == OrderIds.AImove) || (order == OrderIds.attack))
 					&& (distance(unit.getX(), unit.getY(), lead.getX(), lead.getY()) <= unit.getAcquisitionRange())
 					&& unit.order(ai.simulation, OrderIds.attack, lead)) {
+				ai.simulation.onSentAgainst(unit, lead);
 				ai.attackCaptain.markOrdered(unit);
 			}
 		}
@@ -881,6 +884,7 @@ final class AIAttack {
 						return false;
 					});
 			if ((hero[0] != null) && unit.order(ai.simulation, OrderIds.attack, hero[0])) {
+				ai.simulation.onSentAgainst(unit, hero[0]);
 				ai.attackCaptain.markOrdered(unit);
 			}
 		}

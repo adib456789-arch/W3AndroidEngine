@@ -37,6 +37,8 @@ public class SplatModel implements Comparable<SplatModel> {
 	private final boolean highPriority;
 	private final boolean aboveWater;
 	private boolean released;
+	private int blendSrc = GL20.GL_SRC_ALPHA;
+	private int blendDst = GL20.GL_ONE_MINUS_SRC_ALPHA;
 	/** The centre offset of splats added since the batches were last built; null when they are up to date. */
 	private float[] pendingCenterOffset;
 
@@ -290,6 +292,10 @@ public class SplatModel implements Comparable<SplatModel> {
 		shader.setUniformi("u_show_lighting", this.unshaded ? 0 : 1);
 		shader.setUniformi("u_aboveWater", this.aboveWater ? 1 : 0);
 		shader.setUniform4fv("u_color", this.color, 0, 4);
+		final boolean ownBlend = (this.blendSrc != GL20.GL_SRC_ALPHA) || (this.blendDst != GL20.GL_ONE_MINUS_SRC_ALPHA);
+		if (ownBlend) {
+			gl.glBlendFunc(this.blendSrc, this.blendDst);
+		}
 
 		for (final Batch b : this.batches) {
 			// Vertices
@@ -305,7 +311,15 @@ public class SplatModel implements Comparable<SplatModel> {
 			PerfStats.draw();
 			gl.glDrawElements(GL30.GL_TRIANGLES, b.elements, GL30.GL_UNSIGNED_SHORT, 0);
 		}
+		if (ownBlend) {
+			gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+		}
+	}
 
+	/** Blends the splat other than by its alpha, as an ubersplat of a model event may (additive glows). */
+	public void setBlend(final int src, final int dst) {
+		this.blendSrc = src;
+		this.blendDst = dst;
 	}
 
 	public boolean isNoDepthTest() {

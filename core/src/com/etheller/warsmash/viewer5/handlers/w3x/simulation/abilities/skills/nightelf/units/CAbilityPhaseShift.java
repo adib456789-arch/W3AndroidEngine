@@ -15,14 +15,15 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.targeting
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.types.definitions.impl.AbstractCAbilityTypeDefinition;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.combat.CDamageFlags;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.combat.attacks.listeners.CUnitAttackDamageTakenListener;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.orders.COrderNoTarget;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.orders.OrderIds;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.enumtypes.CDamageType;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.enumtypes.CEffectType;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.util.AbilityTargetCheckReceiver;
 
 /**
- * Phase Shift: while auto-cast is on, the first damage the unit takes shifts it out of existence for a short time,
- * so that nothing can harm it. It can also be triggered at once by its order.
+ * Phase Shift: while auto-cast is on, the first damage the unit takes casts it, and it can be cast by its order. The
+ * unit is out of existence while the cast lasts: nothing can harm it, and any other order ends it.
  */
 public class CAbilityPhaseShift extends CAbilityNoTargetSpellBase
 		implements CAutocastAbility, CUnitAttackDamageTakenListener {
@@ -67,46 +68,57 @@ public class CAbilityPhaseShift extends CAbilityNoTargetSpellBase
 	}
 
 	@Override
-	public boolean checkBeforeQueue(final CSimulation game, final CUnit caster, final int playerIndex,
-			final int orderId, final boolean autoOrder, final AbilityTarget target) {
-		if ((orderId == OrderIds.phaseshift) || (orderId == OrderIds.phaseshiftinstant)) {
-			tryShift(game, caster);
-			return false;
-		}
-		return super.checkBeforeQueue(game, caster, playerIndex, orderId, autoOrder, target);
-	}
-
-	@Override
 	public void onDamage(final CSimulation simulation, final CUnit attacker, final CUnit target,
 			final CDamageFlags flags, final CDamageType weaponType, final float damage, final float bonusDamage,
 			final float trueDamage) {
-		if (this.autoCastOn && (trueDamage > 0) && !target.isDead()) {
-			tryShift(simulation, target);
+		if (this.autoCastOn && (trueDamage > 0) && !target.isDead() && canShift(simulation, target)) {
+			target.order(simulation,
+					new COrderNoTarget(target.getPlayerIndex(), getHandleId(), OrderIds.phaseshift, false), false);
 		}
 	}
 
-	private void tryShift(final CSimulation game, final CUnit caster) {
+	private boolean canShift(final CSimulation game, final CUnit caster) {
 		final int manaCost = CReleaseCheats.manaCost(game, caster, getManaCost());
-		if (isDisabled() || (getCooldownRemaining(game, caster) > 0) || (caster.getMana() < manaCost)) {
-			return;
-		}
+		return !isDisabled() && (getCooldownRemaining(game, caster) <= 0) && (caster.getMana() >= manaCost)
+				&& (phaseBuffOn(caster) == null);
+	}
+
+	private static CBuffPhaseShift phaseBuffOn(final CUnit caster) {
 		for (final CAbility ability : caster.getAbilities()) {
 			if (ability instanceof CBuffPhaseShift) {
-				return;
+				return (CBuffPhaseShift) ability;
 			}
 		}
-		caster.chargeMana(manaCost);
-		caster.beginCooldown(game, getCooldownKey(), getCooldown());
-		game.createTemporarySpellEffectOnUnit(caster, getAlias(), CEffectType.SPECIAL);
-		game.unitSoundEffectEvent(caster, getAlias());
-		caster.add(game, new CBuffPhaseShift(game.getHandleIdAllocator().createId(), this.buffId,
+		return null;
+	}
+
+	/**
+	 * Measured on 1.29: the cast is a channel. The unit is out of existence from the cast point until the duration is up
+	 * or it is given another order, which ends the shift with the mana spent.
+	 */
+	@Override
+	public boolean doEffect(final CSimulation simulation, final CUnit caster, final AbilityTarget target) {
+		if (phaseBuffOn(caster) != null) {
+			return false;
+		}
+		simulation.createTemporarySpellEffectOnUnit(caster, getAlias(), CEffectType.SPECIAL);
+		caster.add(simulation, new CBuffPhaseShift(simulation.getHandleIdAllocator().createId(), this.buffId,
 				getDurationForTarget(caster)));
+		return true;
 	}
 
 	@Override
-	public boolean doEffect(final CSimulation simulation, final CUnit caster, final AbilityTarget target) {
-		tryShift(simulation, caster);
-		return false;
+	public boolean doChannelTick(final CSimulation simulation, final CUnit caster, final AbilityTarget target) {
+		return phaseBuffOn(caster) != null;
+	}
+
+	@Override
+	public void doChannelEnd(final CSimulation game, final CUnit unit, final AbilityTarget target,
+			final boolean interrupted) {
+		final CBuffPhaseShift buff = phaseBuffOn(unit);
+		if (buff != null) {
+			unit.remove(game, buff);
+		}
 	}
 
 	@Override

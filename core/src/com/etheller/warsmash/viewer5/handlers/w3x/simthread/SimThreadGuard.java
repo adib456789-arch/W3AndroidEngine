@@ -112,6 +112,12 @@ public final class SimThreadGuard {
 		threadsAlternate = alternate;
 	}
 
+	/** On the render thread while steps may run on the simulation thread: what is brought up to date on reading stays as it is. */
+	public static boolean readsBesideSimulation() {
+		return (simThread != null) && (Thread.currentThread() == glThread)
+				&& !(renderOwnsSimulation || renderHoldsSimulation || threadsAlternate);
+	}
+
 	/** Code that reads or writes simulation state. */
 	public static void assertSim() {
 		if (ENABLED && !((renderOwnsSimulation || renderHoldsSimulation || threadsAlternate)

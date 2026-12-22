@@ -41,6 +41,9 @@ public final class GameLanguage {
 	/** The language the running game reads its data in; what a map script asks for as the locale of this machine. */
 	private static volatile String gameLanguage = "";
 
+	/** The language the game data itself is made for, whose speech the graphics packages carry. */
+	private static volatile String dataLanguage = "";
+
 	private GameLanguage() {
 	}
 
@@ -52,6 +55,7 @@ public final class GameLanguage {
 	/** Notes the language a game data configuration is read in: the chosen one, else the one its data is made for. */
 	public static void useInGame(final DataTable ini) {
 		gameLanguage = effective(ini);
+		dataLanguage = canonical(GraphicsSettings.locale(ini));
 		MPQArchive.setPreferredLocale(archiveLocale(gameLanguage));
 	}
 
@@ -108,6 +112,12 @@ public final class GameLanguage {
 	/** The language the game reads its text and speech in; "enUS" until a configuration says otherwise. */
 	public static String inGame() {
 		final String language = gameLanguage;
+		return language.isEmpty() ? "enUS" : language;
+	}
+
+	/** The language the game data is made for; "enUS" until a configuration says otherwise. */
+	public static String ofData() {
+		final String language = dataLanguage;
 		return language.isEmpty() ? "enUS" : language;
 	}
 

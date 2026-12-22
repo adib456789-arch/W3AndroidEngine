@@ -70,6 +70,9 @@ public class HandleIdAllocator implements SavedAddedFields, HandleIdSource {
 	private Map<Long, Object> scriptHandles;
 	@SavedTransient
 	private Consumer<Object> releaseListener;
+	/** Whether the table of this game, new or loaded, holds no unit that {@link GoneUnit} stands for. */
+	@SavedTransient
+	private boolean goneUnitsLetGo;
 	private int nextEarlyId;
 	private int earlyIdEnd;
 	private boolean earlyIds;
@@ -167,16 +170,20 @@ public class HandleIdAllocator implements SavedAddedFields, HandleIdSource {
 				}
 			}
 		}
-		if ((handleId != 0) && (handleId != UNNUMBERED) && (scriptHandles().get(poolOf(handle), handleId) == handle)) {
+		if ((handleId != 0) && (handleId != UNNUMBERED) && (scriptHandle(poolOf(handle), handleId) == handle)) {
 			scriptHandles().remove(poolOf(handle), handleId);
 		}
 	}
 
 	/** At the end of a simulation step: the ids freed during it can be given again, the last one first. */
 	public void endStep() {
+		if (!this.goneUnitsLetGo) {
+			endSave();
+		}
 		for (int i = 0; i < this.referencedHandles.size(); i++) {
 			final CAllocatedHandle handle = this.referencedHandles.get(i);
 			if (handle.isHandleIdKept()) {
+				letGoneUnitGo(handle);
 				this.referencedHandles.remove(i--);
 			}
 			else if (handle.getReferenceCount() <= 0) {
@@ -194,6 +201,7 @@ public class HandleIdAllocator implements SavedAddedFields, HandleIdSource {
 			else if (released instanceof CAllocatedHandle) {
 				final CAllocatedHandle handle = (CAllocatedHandle) released;
 				if (handle.isHandleIdKept()) {
+					letGoneUnitGo(handle);
 					continue;
 				}
 				if (handle.getReferenceCount() > 0) {
@@ -205,6 +213,38 @@ public class HandleIdAllocator implements SavedAddedFields, HandleIdSource {
 			}
 		}
 		this.releasedHandles.clear();
+	}
+
+	private void letGoneUnitGo(final CAllocatedHandle handle) {
+		if (GoneUnit.isFor(handle) && (scriptHandles().get(TABLE, handle.getHandleId()) == handle)) {
+			scriptHandles().put(TABLE, handle.getHandleId(), new GoneUnit((CUnit) handle));
+		}
+	}
+
+	/** Before the game is written to a save: the units gone that are still held are written with the rest. */
+	public void beginSave() {
+		scriptHandles().replaceDense(handle -> {
+			if (handle instanceof GoneUnit) {
+				((GoneUnit) handle).beginSave();
+			}
+			return handle;
+		});
+	}
+
+	public void endSave() {
+		scriptHandles().replaceDense(handle -> {
+			if (handle instanceof GoneUnit) {
+				((GoneUnit) handle).endSave();
+				return handle;
+			}
+			return GoneUnit.isFor(handle) ? new GoneUnit((CUnit) handle) : handle;
+		});
+		this.goneUnitsLetGo = true;
+	}
+
+	private Object scriptHandle(final int pool, final int handleId) {
+		final Object handle = scriptHandles().get(pool, handleId);
+		return handle instanceof GoneUnit ? ((GoneUnit) handle).get() : handle;
 	}
 
 	private void giveBack(final CAllocatedHandle handle) {
@@ -291,7 +331,9 @@ public class HandleIdAllocator implements SavedAddedFields, HandleIdSource {
 	@Override
 	public int handleIdOf(final Object handle) {
 		final int handleId = numberOf(handle);
-		scriptHandles().put(poolOf(handle), handleId, handle);
+		if (!GoneUnit.isFor(handle) || (scriptHandle(poolOf(handle), handleId) != handle)) {
+			scriptHandles().put(poolOf(handle), handleId, GoneUnit.isFor(handle) ? new GoneUnit((CUnit) handle) : handle);
+		}
 		return handleId;
 	}
 
@@ -302,7 +344,7 @@ public class HandleIdAllocator implements SavedAddedFields, HandleIdSource {
 	@Override
 	public Object handleOfId(final int handleId, final String typeName) {
 		final int pool = poolOf(typeName);
-		final Object handle = scriptHandles().get(pool, handleId);
+		final Object handle = scriptHandle(pool, handleId);
 		if ((handle instanceof CHandle) && (((CHandle) handle).getHandleId() != handleId)) {
 			return null;
 		}

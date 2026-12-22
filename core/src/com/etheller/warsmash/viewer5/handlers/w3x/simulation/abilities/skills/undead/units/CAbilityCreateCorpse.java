@@ -5,6 +5,8 @@ import com.etheller.warsmash.util.War3ID;
 import com.etheller.warsmash.util.WarsmashConstants;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CUnit;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.CAbilityDisableType;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.buff.ABTargetingBuff;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.skills.CAbilityPassiveSpellBase;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.types.definitions.impl.AbilityFields;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.enumtypes.CEffectType;
@@ -12,7 +14,8 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.util.SimulationRend
 
 /**
  * Create Corpse (Graveyard): once built, the graveyard raises its gravestones in a ring around itself and lays a
- * corpse beyond an empty one at once and then after every interval, up to one corpse per gravestone.
+ * corpse beyond an empty one at once and then after every interval, up to one corpse per gravestone. The corpses do not
+ * decay until they are taken or the graveyard is gone.
  */
 public class CAbilityCreateCorpse extends CAbilityPassiveSpellBase {
 	private int maximumCorpses;
@@ -24,6 +27,7 @@ public class CAbilityCreateCorpse extends CAbilityPassiveSpellBase {
 	private SimulationRenderComponent[] gravestones;
 	private CUnit[] corpses;
 	private int ticksTowardsCorpse;
+	private boolean built;
 
 	public CAbilityCreateCorpse(final int handleId, final War3ID alias) {
 		super(handleId, alias, alias);
@@ -39,8 +43,23 @@ public class CAbilityCreateCorpse extends CAbilityPassiveSpellBase {
 		this.corpseUnitType = (unitType == null) || (unitType.length() != 4) ? null : War3ID.fromString(unitType);
 	}
 
-	private double slotAngle(final CUnit unit, final int slot) {
-		return StrictMath.toRadians(unit.getFacing()) + (((Math.PI * 2) * slot) / this.maximumCorpses);
+	/**
+	 * Measured on 1.29: the ring starts at the top of the map and goes clockwise, whichever way the Graveyard faces, and
+	 * all gravestones and corpses face the same way.
+	 */
+	static float ringX(final int slot, final int slots, final float radius) {
+		return (float) (StrictMath.sin(((Math.PI * 2) * slot) / slots) * radius);
+	}
+
+	static float ringY(final int slot, final int slots, final float radius) {
+		return (float) (StrictMath.cos(((Math.PI * 2) * slot) / slots) * radius);
+	}
+
+	@Override
+	protected void onSetDisabled(final boolean disabled, final boolean wasDisabled, final CAbilityDisableType type) {
+		if (!disabled && (type == CAbilityDisableType.CONSTRUCTION)) {
+			this.built = true;
+		}
 	}
 
 	@Override
@@ -53,20 +72,23 @@ public class CAbilityCreateCorpse extends CAbilityPassiveSpellBase {
 			this.gravestones = new SimulationRenderComponent[this.maximumCorpses];
 			this.corpses = new CUnit[this.maximumCorpses];
 			for (int i = 0; i < this.maximumCorpses; i++) {
-				final double angle = slotAngle(unit, i);
 				this.gravestones[i] = game.spawnSpellEffectOnPoint(
-						unit.getX() + (float) (StrictMath.cos(angle) * this.gravestoneRadius),
-						unit.getY() + (float) (StrictMath.sin(angle) * this.gravestoneRadius),
-						(float) StrictMath.toDegrees(angle), getAlias(), CEffectType.SPECIAL, 0);
+						unit.getX() + ringX(i, this.maximumCorpses, this.gravestoneRadius),
+						unit.getY() + ringY(i, this.maximumCorpses, this.gravestoneRadius), 0, getAlias(),
+						CEffectType.SPECIAL, 0);
 			}
-			// Measured on 1.29: the first corpse lies there as soon as the Graveyard stands, the next ones follow
-			// after every interval.
-			this.ticksTowardsCorpse = (int) StrictMath.ceil(this.interval / WarsmashConstants.SIMULATION_STEP_TIME) - 1;
+			// Measured on 1.29: a Graveyard that is just there has its first corpse at once, one an Acolyte has built
+			// only after the first interval.
+			this.ticksTowardsCorpse = this.built ? 0
+					: (int) StrictMath.ceil(this.interval / WarsmashConstants.SIMULATION_STEP_TIME) - 1;
 		}
 		int emptySlot = -1;
 		for (int i = 0; i < this.maximumCorpses; i++) {
 			final CUnit corpse = this.corpses[i];
-			if ((corpse == null) || !corpse.isDead() || corpse.isHidden()) {
+			if ((corpse == null) || !corpse.isDead() || corpse.isHidden() || isBeingEaten(corpse)) {
+				if (corpse != null) {
+					corpse.endLastingCorpse(game);
+				}
 				this.corpses[i] = null;
 				if (emptySlot == -1) {
 					emptySlot = i;
@@ -80,16 +102,18 @@ public class CAbilityCreateCorpse extends CAbilityPassiveSpellBase {
 		this.ticksTowardsCorpse++;
 		if ((this.ticksTowardsCorpse * WarsmashConstants.SIMULATION_STEP_TIME) >= this.interval) {
 			this.ticksTowardsCorpse = 0;
-			final double angle = slotAngle(unit, emptySlot);
-			// Measured on 1.29: the corpses belong to Neutral Passive and never decay.
-			final CUnit corpse = game.createCorpse(this.corpseUnitType, game.getNeutralPassivePlayerIndex(),
-					unit.getX() + (float) (StrictMath.cos(angle) * this.corpseRadius),
-					unit.getY() + (float) (StrictMath.sin(angle) * this.corpseRadius), (float) StrictMath.toDegrees(angle),
-					false, true);
+			final CUnit corpse = game.createLastingCorpse(this.corpseUnitType,
+					unit.getX() + ringX(emptySlot, this.maximumCorpses, this.corpseRadius),
+					unit.getY() + ringY(emptySlot, this.maximumCorpses, this.corpseRadius));
 			if (corpse != null) {
 				this.corpses[emptySlot] = corpse;
 			}
 		}
+	}
+
+	/** Measured on 1.29: the place is free as soon as a Ghoul starts to cannibalize its corpse. */
+	private static boolean isBeingEaten(final CUnit corpse) {
+		return corpse.getFirstAbilityOfType(ABTargetingBuff.class) != null;
 	}
 
 	private void removeGravestones() {
@@ -103,13 +127,33 @@ public class CAbilityCreateCorpse extends CAbilityPassiveSpellBase {
 		}
 	}
 
+	/** The corpses left behind start to decay. */
+	private void releaseCorpses(final CSimulation game) {
+		if (this.corpses != null) {
+			for (int i = 0; i < this.corpses.length; i++) {
+				if (this.corpses[i] != null) {
+					this.corpses[i].endLastingCorpse(game);
+					this.corpses[i] = null;
+				}
+			}
+		}
+	}
+
 	@Override
 	public void onRemove(final CSimulation game, final CUnit unit) {
 		removeGravestones();
+		releaseCorpses(game);
+	}
+
+	@Override
+	public void onUnitRemovedFromGame(final CSimulation game, final CUnit unit) {
+		removeGravestones();
+		releaseCorpses(game);
 	}
 
 	@Override
 	public void onDeath(final CSimulation game, final CUnit unit) {
 		removeGravestones();
+		releaseCorpses(game);
 	}
 }

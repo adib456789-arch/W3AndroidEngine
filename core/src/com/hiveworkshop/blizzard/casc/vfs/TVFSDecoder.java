@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import com.hiveworkshop.blizzard.casc.Key;
@@ -58,8 +59,6 @@ public class TVFSDecoder {
 	 * decode these numbers.
 	 */
 	private final ByteBuffer contentsOffsetDecoder;
-	/** The file references of the TVFS file being loaded. */
-	private References references;
 	
 	/** The storage entries have no ESpec index byte unless the TVFS has write support (flags & 2). */
 	private static final int WRITE_SUPPORT = 0x2;
@@ -72,66 +71,90 @@ public class TVFSDecoder {
 		this.old131Format = old131Format;
 	}
 
-	public List<PathNode> decodeContainer() throws MalformedCASCStructureException {
-		return decodeContainer(pathBuffer);
-	}
-
-	private List<PathNode> decodeContainer(final ByteBuffer pathBuffer) throws MalformedCASCStructureException {
-		final ArrayList<PathNode> nodes = new ArrayList<PathNode>();
-
-		while (pathBuffer.hasRemaining()) {
-			final PathNode node = decodeNode(pathBuffer);
-			nodes.add(node);
+	/** Checks every node of the file once, as they are read again when asked for. */
+	private void checkContainer(final Paths paths, final int from, final int to) throws MalformedCASCStructureException {
+		for (int position = from; position < to;) {
+			position = checkNode(paths, position, to);
 		}
-
-		return nodes;
 	}
 
-	private PathNode decodeNode(final ByteBuffer pathBuffer) throws MalformedCASCStructureException {
-		final ArrayList<byte[]> pathFragments = new ArrayList<byte[]>();
-
-		PathNode node;
-		try {
-			int pathStringLength;
-			while ((pathStringLength = Byte.toUnsignedInt(pathBuffer.get())) != VALUE_PATH_STRING_LENGTH) {
-				final byte[] pathFragment = new byte[pathStringLength];
-				pathBuffer.get(pathFragment);
-				pathFragments.add(pathFragment);
-			}
-
-			final int value = pathBuffer.getInt();
-			if ((value & VALUE_CONTAINER_FLAG) != 0) {
-				// prefix node
-				final int containerSize = value & ~VALUE_CONTAINER_FLAG;
-				pathBuffer.position(pathBuffer.position() - Integer.BYTES);
-
-				if (containerSize > pathBuffer.remaining()) {
-					throw new MalformedCASCStructureException("prefix node container extends beyond path container");
-				}
-
-				pathBuffer.limit(pathBuffer.position() + containerSize);
-
-				final ByteBuffer containerBuffer = pathBuffer.slice();
-
-				pathBuffer.position(pathBuffer.limit());
-				pathBuffer.limit(pathBuffer.capacity());
-
-				containerBuffer.position(Integer.BYTES);
-
-				final List<PathNode> nodes = decodeContainer(containerBuffer);
-
-				node = new PrefixNode(pathFragments, nodes);
-			} else {
-				// file value, checked here as it is read when asked for
-				getFileReferences(value);
-
-				node = new FileNode(pathFragments, this.references, value);
-			}
-		} catch (final BufferUnderflowException e) {
+	private int checkNode(final Paths paths, final int from, final int to) throws MalformedCASCStructureException {
+		int position = from;
+		int pathStringLength;
+		while ((position < to) && ((pathStringLength = paths.unsigned(position)) != VALUE_PATH_STRING_LENGTH)) {
+			position += 1 + pathStringLength;
+		}
+		position += 1;
+		if ((position + Integer.BYTES) > to) {
 			throw new MalformedCASCStructureException("path stream goes beyond path container");
 		}
+		final int value = References.readInt(paths.bytes, position);
+		if ((value & VALUE_CONTAINER_FLAG) == 0) {
+			getFileReferences(value);
+			return position + Integer.BYTES;
+		}
+		final int containerSize = value & ~VALUE_CONTAINER_FLAG;
+		if ((containerSize < Integer.BYTES) || (containerSize > (to - position))) {
+			throw new MalformedCASCStructureException("prefix node container extends beyond path container");
+		}
+		checkContainer(paths, position + Integer.BYTES, position + containerSize);
+		return position + containerSize;
+	}
 
-		return node;
+	/** The path stream of one TVFS file, checked, from which its nodes are read. Any thread. */
+	static final class Paths {
+		static final int ANY_BYTE = -2;
+
+		private final byte[] bytes;
+		private final References references;
+
+		Paths(final ByteBuffer pathBuffer, final References references) {
+			this.bytes = References.wholeOf(pathBuffer);
+			this.references = references;
+		}
+
+		private int unsigned(final int position) {
+			return Byte.toUnsignedInt(this.bytes[position]);
+		}
+
+		PathNode[] read(final int from, final int to, final int nextByte) {
+			final List<PathNode> nodes = new ArrayList<>(4);
+			int position = from;
+			while (position < to) {
+				if ((nextByte != ANY_BYTE) && (unsigned(position) != VALUE_PATH_STRING_LENGTH)
+						&& (unsigned(position) != 0) && (unsigned(position + 1) != nextByte)) {
+					position = skip(position);
+					continue;
+				}
+				final List<byte[]> pathFragments = new ArrayList<>(2);
+				int pathStringLength;
+				while ((pathStringLength = unsigned(position++)) != VALUE_PATH_STRING_LENGTH) {
+					pathFragments.add(Arrays.copyOfRange(this.bytes, position, position + pathStringLength));
+					position += pathStringLength;
+				}
+				final int value = References.readInt(this.bytes, position);
+				if ((value & VALUE_CONTAINER_FLAG) != 0) {
+					final int end = position + (value & ~VALUE_CONTAINER_FLAG);
+					nodes.add(new PrefixNode(pathFragments, this, position + Integer.BYTES, end));
+					position = end;
+				}
+				else {
+					nodes.add(new FileNode(pathFragments, this.references, value));
+					position += Integer.BYTES;
+				}
+			}
+			return nodes.toArray(new PathNode[0]);
+		}
+
+		private int skip(final int from) {
+			int position = from;
+			int pathStringLength;
+			while ((pathStringLength = unsigned(position++)) != VALUE_PATH_STRING_LENGTH) {
+				position += pathStringLength;
+			}
+			final int value = References.readInt(this.bytes, position);
+			return position + ((value & VALUE_CONTAINER_FLAG) != 0 ? value & ~VALUE_CONTAINER_FLAG : Integer.BYTES);
+		}
 	}
 
 	private boolean hasEspecIndex() {
@@ -259,11 +282,14 @@ public class TVFSDecoder {
 		storageBuffer = localBuffer.slice();
 		localBuffer.clear();
 
-		this.references = new References(logicalBuffer, storageBuffer, encodingKeySize, contentsOffsetSize,
-				hasEspecIndex());
-
-		final List<PathNode> rootNodes = decodeContainer();
-		this.references = null;
+		final Paths paths = new Paths(pathBuffer, new References(logicalBuffer, storageBuffer, encodingKeySize,
+				contentsOffsetSize, hasEspecIndex()));
+		checkContainer(paths, 0, paths.bytes.length);
+		final List<PathNode> rootNodes = Arrays.asList(paths.read(0, paths.bytes.length, Paths.ANY_BYTE));
+		// The decoder lives as long as the storage and would keep the whole file.
+		pathBuffer = null;
+		logicalBuffer = null;
+		storageBuffer = null;
 		final TVFSFile tvfsFile = new TVFSFile(version, flags, encodingKeySize, patchKeySize, maximumPathDepth,
 				rootNodes);
 

@@ -72,6 +72,7 @@ public class COrderTargetPoint implements COrder {
 			ability.checkCanTarget(game, caster, this.playerIndex, this.orderId, this.autoOrder, this.target, targetReceiver.reset());
 			if (targetReceiver.getTarget() != null) {
 				caster.fireOrderEvents(game, this);
+				caster.endChannelBeforeRecast(game, ability);
 				return ability.begin(game, caster, this.playerIndex, this.orderId, this.autoOrder, this.target);
 			}
 			else {

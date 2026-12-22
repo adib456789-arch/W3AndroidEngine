@@ -14,6 +14,7 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.CAbilityD
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.build.CAbilityBuildInProgress;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.hero.CAbilityHero;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.targeting.AbilityTarget;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.buff.ABTimedTransformationBuff;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.build.AbilityDisableWhileUpgradingVisitor;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.orders.OrderIds;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.players.CPlayer;
@@ -506,11 +507,20 @@ final class CUnitProduction {
 		game.getWorldCollision().addUnit(self);
 		self.setPoint(reviver.getX(), reviver.getY(), game.getWorldCollision(), game.getRegionManager());
 		self.setHidden(false);
+		leaveFormOfDeath(self, game);
 		self.setLife(game, self.getMaximumLife() * lifeFactor);
 		game.takeShadowPoolIds(self);
 		self.setMana((self.getMaximumMana() * manaFactor) + (manaStart * self.unitType.getManaInitial()));
 		self.nudgeAround(game, reviver);
 		game.unitRepositioned(self); // dont blend animation
+	}
+
+	static void leaveFormOfDeath(final CUnit self, final CSimulation game) {
+		final ABTimedTransformationBuff form = self.death.formUntilRevived;
+		self.death.formUntilRevived = null;
+		if (form != null) {
+			form.leaveForm(game, self, false);
+		}
 	}
 
 	static void unlockTechtreeOnRevive(final CUnit self, final CSimulation game) {
@@ -545,6 +555,7 @@ final class CUnitProduction {
 		game.getWorldCollision().addUnit(self);
 		self.setPoint(x, y, game.getWorldCollision(), game.getRegionManager());
 		self.setHidden(false);
+		leaveFormOfDeath(self, game);
 		self.setLife(game, self.getMaximumLife());
 		game.takeShadowPoolIds(self);
 		final CGameplayConstants gameplayConstants = game.getGameplayConstants();

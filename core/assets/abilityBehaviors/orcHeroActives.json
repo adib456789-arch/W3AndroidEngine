@@ -38,6 +38,14 @@
 			"addStateMods": [{
 					"type": "changeAttackActionToMovement"
 				},{
+					"type": "addAttackModifier",
+					"unit": {
+						"type": "getBuffedUnit"
+					},
+					"modifier": {
+						"type": "getLastCreatedAttackModifier"
+					}
+				},{
 					"type": "addBehaviorChangeListener",
 					"unit": {
 						"type": "getBuffedUnit"
@@ -393,14 +401,6 @@
 						"type": "setUnitMovementTypeNoCollision",
 						"unit": {
 							"type": "getBuffedUnit"
-						}
-					},{
-						"type": "addAttackModifier",
-						"unit": {
-							"type": "getBuffedUnit"
-						},
-						"modifier": {
-							"type": "getLastCreatedAttackModifier"
 						}
 					},{
 						"type": "addAttackPreDamageListener",

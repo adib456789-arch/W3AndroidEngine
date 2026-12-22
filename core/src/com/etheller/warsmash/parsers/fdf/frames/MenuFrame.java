@@ -91,8 +91,16 @@ public class MenuFrame extends AbstractUIFrame {
 		return this.menuItems.get(index);
 	}
 
+	public float getItemHeight() {
+		return this.itemHeight;
+	}
+
 	public void setItemHeight(final float itemHeight) {
 		this.itemHeight = itemHeight;
+	}
+
+	public float getBorder() {
+		return this.border;
 	}
 
 	public void setBorder(final float border) {

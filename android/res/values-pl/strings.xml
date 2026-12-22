@@ -294,6 +294,8 @@ Android nie zainstaluje wydania nad tą kopią, ponieważ jest podpisana innym k
     <string name="update_continue">Dalej</string>
     <string name="options_animated">Animated background</string>
     <string name="options_particles">Particle Quality</string>
+    <string name="options_fire_quality">Jakość ognia</string>
+    <string name="options_fire_quality_tip">Ile ognia pokazują uszkodzone budynki; niższa jest szybsza na słabszych urządzeniach.</string>
     <string name="options_low">Niska</string>
     <string name="options_medium">Średnia</string>
     <string name="options_high">Wysoka</string>
@@ -832,6 +834,16 @@ Android nie zainstaluje wydania nad tą kopią, ponieważ jest podpisana innym k
     <string name="glue_rank_gladiator">Gladiator</string>
     <string name="glue_rank_champion">Mistrz</string>
     <string name="glue_highest_rank_label">Najwyższa ranga</string>
+    <string name="glue_level">Poziom</string>
+    <string name="glue_unranked">Bez rangi</string>
+    <string name="glue_profile_list">Lista profili</string>
+    <string name="glue_colon_wins">Zwycięstwa:</string>
+    <string name="glue_colon_losses">Porażki:</string>
+    <string name="glue_colon_win_percentage">% zwycięstw:</string>
+    <string name="glue_colon_current_icon">Obecna ikona:</string>
+    <string name="glue_key_select_icon">Wybierz ikonę</string>
+    <string name="glue_bnet_icon_tip2">Wymagane zwycięstwa: %d</string>
+    <string name="glue_difficulty_text">Określa trudność misji w kampaniach.</string>
     <string name="profile_ach_chapters">Rozdziały</string>
     <string name="profile_ach_none">Te dane gry nie zawierają osiągnięć.</string>
     <string name="profile_ach_wins">%1$s – zwycięstwa: %2$d</string>

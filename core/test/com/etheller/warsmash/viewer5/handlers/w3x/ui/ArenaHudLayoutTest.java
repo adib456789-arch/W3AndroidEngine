@@ -7,23 +7,117 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 class ArenaHudLayoutTest {
-	/** Screens of the targets: a tablet, a phone and a wide phone, as pixels and pixels per inch. */
-	private static final float[][] SCREENS = { { 2960, 1848, 359 }, { 1600, 720, 400 }, { 2400, 1080, 420 },
-			{ 1600, 720, 96 }, { 2960, 1848, 96 } };
+	/** Screens of the targets: a tablet, a phone and a wide phone, as pixels, pixels per inch and density. */
+	private static final float[][] SCREENS = { { 2960, 1848, 359, 2f }, { 1600, 720, 400, 1.875f },
+			{ 2400, 1080, 420, 2.625f }, { 1600, 720, 96, 1.875f }, { 2960, 1848, 96, 0.6f },
+			{ 3440, 1440, 109, 0.6f } };
+	/** Phones and small screens less wide than the targets, down to the shape of 4:3. */
+	private static final float[][] NARROW_SCREENS = { { 2220, 1080, 396, 2.625f }, { 2160, 1080, 402, 2.625f },
+			{ 1920, 1080, 401, 2.625f }, { 1280, 720, 294, 2f }, { 1920, 1200, 323, 2f }, { 1024, 768, 320, 2f },
+			{ 1280, 800, 189, 1.33f }, { 1024, 768, 163, 1f } };
 
 	@Test
 	void tabletsAndPhonesAreToldApart() {
-		assertTrue(ArenaHudLayout.isTablet(2960, 1848, 359));
-		assertFalse(ArenaHudLayout.isTablet(1600, 720, 400));
-		assertFalse(ArenaHudLayout.isTablet(2400, 1080, 420));
-		assertTrue(ArenaHudLayout.isTablet(2960, 1848, 96), "a desktop window of tablet shape");
+		assertTrue(ArenaHudLayout.isTablet(2960, 1848, 359, 2f));
+		assertFalse(ArenaHudLayout.isTablet(1600, 720, 400, 1.875f));
+		assertFalse(ArenaHudLayout.isTablet(2400, 1080, 420, 2.625f));
+		assertTrue(ArenaHudLayout.isTablet(2960, 1848, 96, 0.6f), "a desktop window of tablet shape");
+		assertTrue(ArenaHudLayout.isTablet(3440, 1440, 109, 0.6f), "a wide monitor");
+		assertFalse(ArenaHudLayout.isTablet(1600, 720, 160, 1.875f), "a phone that tells a wrong density");
+	}
+
+	@Test
+	void aWideMonitorShowsTheConsoleAsLargeAsAnOrdinaryOne() {
+		final ArenaHudLayout wide = new ArenaHudLayout();
+		wide.layout(3440, 1440, 109, 0.6f);
+		final ArenaHudLayout ordinary = new ArenaHudLayout();
+		ordinary.layout(2560, 1440, 109, 0.6f);
+		assertEquals(ordinary.inventory[0][3], wide.inventory[0][3], 0.01f);
+		assertEquals(ordinary.attack[2], wide.attack[2], 0.01f);
+	}
+
+	@Test
+	void theBarsStandInTheMiddleAtFullSizeWhereTheyHaveTheRoom() {
+		for (final float[] screen : SCREENS) {
+			final ArenaHudLayout layout = new ArenaHudLayout();
+			layout.layout(screen[0], screen[1], screen[2], screen[3]);
+			assertEquals(screen[0] / 2, layout.hp[0] + (layout.hp[2] / 2), 0.01f, "at " + screen[0]);
+			assertEquals(screen[1] / (layout.tablet ? 924 : 411), layout.dp, 1e-4f, "at " + screen[0]);
+		}
+	}
+
+	@Test
+	void aSmallTabletsItemSlotIsAsWideAsAFinger() {
+		for (final float[] screen : new float[][] { { 1280, 800, 189, 1.33f }, { 1024, 768, 163, 1f } }) {
+			final ArenaHudLayout layout = new ArenaHudLayout();
+			layout.layout(screen[0], screen[1], screen[2], screen[3]);
+			assertTrue(layout.tablet);
+			assertEquals((48 / 160f) * screen[2], layout.inventory[0][2], 0.01f, "slot at " + screen[0]);
+			assertEquals((200 / 924f) * screen[1], layout.minimap[2], 0.01f, "minimap at " + screen[0]);
+		}
+		final ArenaHudLayout large = new ArenaHudLayout();
+		large.layout(2960, 1848, 240, 2f);
+		assertEquals(2f, large.dp, 1e-4f, "a large tablet keeps its size");
+	}
+
+	@Test
+	void nothingOverlapsOnANarrowScreen() {
+		for (final float[] screen : NARROW_SCREENS) {
+			for (int variant = 0; variant < 4; variant++) {
+				final boolean raceBars = (variant & 1) != 0;
+				final float skillGap = (variant & 2) != 0 ? 1.33f : 1f;
+				final ArenaHudLayout layout = new ArenaHudLayout();
+				layout.raceBars = raceBars;
+				layout.frameBottomShare = raceBars ? 0.85f : 1f;
+				layout.layout(screen[0], screen[1], screen[2], screen[3], skillGap);
+				final String at = " at " + screen[0] + (raceBars ? " framed" : "") + " spread " + skillGap;
+				final float ring = layout.frameRing;
+				final float reach = raceBars ? ring : layout.barPad;
+				final float[] bars = { layout.mana[0] - reach, layout.mana[1] - reach, layout.mana[2] + (2 * reach),
+						((layout.xp[1] + layout.xp[3]) - layout.mana[1]) + (2 * reach) };
+				final float[] items = { layout.mana[0], layout.inventory[0][1], layout.mana[2], layout.inventory[0][3] };
+				assertTrue((layout.minimap[0] + layout.minimap[2] + ring) <= (layout.portrait[0] - ring),
+						"portrait on the minimap" + at);
+				assertTrue((layout.portrait[0] + layout.portrait[2] + ring) <= bars[0], "portrait on the bars" + at);
+				for (int i = 0; i < ArenaHudLayout.INNER_SLOTS; i++) {
+					assertFalse(boxCircle(bars, layout.abilities[i]) || boxCircle(items, layout.abilities[i]),
+							"spell " + i + " on the bars or the items" + at);
+					assertFalse(circles(layout.attribute, layout.abilities[i]), "attribute bonus on spell " + i + at);
+				}
+				for (int i = ArenaHudLayout.INNER_SLOTS; i < ArenaHudLayout.ABILITY_SLOTS; i++) {
+					assertFalse(boxCircle(items, layout.abilities[i]), "outer spell " + i + " on the items" + at);
+					assertTrue(onScreen(layout.abilities[i], screen), "outer spell " + i + " on screen" + at);
+					for (int j = 0; j < i; j++) {
+						assertFalse(circles(layout.abilities[i], layout.abilities[j]), "spells " + i + ", " + j + at);
+					}
+				}
+				final int last = (ArenaHudLayout.GRID_COLUMNS * ArenaHudLayout.GRID_ROWS) - 1;
+				final float[] corner = layout.grid[(ArenaHudLayout.GRID_ROWS - 1) * ArenaHudLayout.GRID_COLUMNS];
+				assertTrue(corner[0] >= (bars[0] + bars[2]), "a building's grid on the bars" + at);
+				assertTrue(layout.grid[last][0] > (layout.grid[last - 1][0] + layout.grid[last - 1][2]),
+						"squares of the grid on each other" + at);
+				assertTrue((layout.grid[last][0] + layout.grid[last][2]) <= screen[0], "grid on screen" + at);
+				assertFalse(boxCircle(bars, layout.attribute) || boxCircle(items, layout.attribute),
+						"attribute bonus on the bars or the items" + at);
+				assertTrue(onScreen(layout.attribute, screen), "attribute bonus on screen" + at);
+				for (int i = 0; i < ArenaHudLayout.MINION_SLOTS; i++) {
+					assertFalse(boxCircle(bars, layout.minions[i]) || boxCircle(items, layout.minions[i]),
+							"minion " + i + " on the bars or the items" + at);
+					assertTrue(onScreen(layout.minions[i], screen), "minion " + i + " on screen" + at);
+					assertFalse(circles(layout.minions[i], layout.attribute), "minion " + i + " on attribute bonus" + at);
+					for (int j = 0; j < ArenaHudLayout.INNER_SLOTS; j++) {
+						assertFalse(circles(layout.minions[i], layout.abilities[j]), "minion on spell" + at);
+					}
+				}
+			}
+		}
 	}
 
 	@Test
 	void buttonsAreBigEnoughForAThumbAndNothingOverlaps() {
 		for (final float[] screen : SCREENS) {
 			final ArenaHudLayout layout = new ArenaHudLayout();
-			layout.layout(screen[0], screen[1], screen[2]);
+			layout.layout(screen[0], screen[1], screen[2], screen[3]);
 			final float min = 48 * layout.dp / 2;
 			assertTrue(layout.attack[2] >= min, "attack radius");
 			for (int i = 0; i < ArenaHudLayout.ABILITY_SLOTS; i++) {
@@ -55,7 +149,7 @@ class ArenaHudLayoutTest {
 		for (final float[] screen : SCREENS) {
 			for (final float gap : new float[] { 1f, 1.33f }) {
 				final ArenaHudLayout layout = new ArenaHudLayout();
-				layout.layout(screen[0], screen[1], screen[2], gap);
+				layout.layout(screen[0], screen[1], screen[2], screen[3], gap);
 				for (int i = 0; i < ArenaHudLayout.MINION_SLOTS; i++) {
 					final float[] near = layout.minions[i];
 					final float[] far = layout.minionsFar[i];
@@ -84,7 +178,7 @@ class ArenaHudLayoutTest {
 		for (final float[] screen : SCREENS) {
 			for (final float gap : new float[] { 1f, 1.33f }) {
 				final ArenaHudLayout layout = new ArenaHudLayout();
-				layout.layout(screen[0], screen[1], screen[2], gap);
+				layout.layout(screen[0], screen[1], screen[2], screen[3], gap);
 				final float slack = 4 * layout.dp;
 				assertTrue(layout.deny[2] < layout.attack[2], "smaller than attack");
 				assertTrue((2 * layout.deny[2]) >= (40 * layout.dp), "big enough for a thumb");
@@ -107,7 +201,7 @@ class ArenaHudLayoutTest {
 	@Test
 	void denyMovesAndScalesWithTheBlock() {
 		final ArenaHudLayout layout = new ArenaHudLayout();
-		layout.layout(2960, 1848, 359);
+		layout.layout(2960, 1848, 359, 2f);
 		final float dx = layout.attack[0] - layout.deny[0];
 		final float radius = layout.deny[2];
 		layout.placeBlock(new float[] { 100, 200, layout.blockUsual[2] * 1.5f, layout.blockUsual[3] * 1.5f });
@@ -131,7 +225,7 @@ class ArenaHudLayoutTest {
 	@Test
 	void theBlockKeepsItsShapeWhenMovedAndScaled() {
 		final ArenaHudLayout layout = new ArenaHudLayout();
-		layout.layout(2960, 1848, 359);
+		layout.layout(2960, 1848, 359, 2f);
 		final float dx = layout.abilities[0][0] - layout.attack[0];
 		final float radius = layout.attack[2];
 		final float[] placed = { 100, 200, layout.blockUsual[2] * 1.5f, layout.blockUsual[3] * 1.5f };
@@ -146,7 +240,7 @@ class ArenaHudLayoutTest {
 	void theWidestSkillSpacingKeepsEverySpellButtonOnTheScreen() {
 		for (final float[] screen : SCREENS) {
 			final ArenaHudLayout layout = new ArenaHudLayout();
-			layout.layout(screen[0], screen[1], screen[2], 1.33f);
+			layout.layout(screen[0], screen[1], screen[2], screen[3], 1.33f);
 			for (int i = 0; i < ArenaHudLayout.INNER_SLOTS; i++) {
 				assertTrue(onScreen(layout.abilities[i], screen), "spell " + i + " on screen at " + screen[0]);
 			}
@@ -156,7 +250,7 @@ class ArenaHudLayoutTest {
 	@Test
 	void aBuildingsGridIsFourByThreeSquaresInTheBlocksCorner() {
 		final ArenaHudLayout layout = new ArenaHudLayout();
-		layout.layout(1600, 720, 400);
+		layout.layout(1600, 720, 400, 1.875f);
 		final float[] first = layout.grid[0];
 		final float[] last = layout.grid[(ArenaHudLayout.GRID_COLUMNS * ArenaHudLayout.GRID_ROWS) - 1];
 		assertEquals(layout.block[0] + layout.block[2], last[0] + last[2], 0.01f, "right edge is the block's");

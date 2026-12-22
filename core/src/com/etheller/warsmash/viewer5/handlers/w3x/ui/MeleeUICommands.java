@@ -1353,6 +1353,20 @@ final class MeleeUICommands {
 		this.ui.infoPanel.hideBuffStatus();
 	}
 
+	/**
+	 * Empties the inventory buttons. They keep what they show while their bar is hidden, and the Hero Arena console and
+	 * the keypad use the buttons themselves: without this they would press an item of a unit that is no longer selected.
+	 */
+	void clearInventory() {
+		for (final CommandCardIcon[] row : this.ui.inventoryIcons) {
+			for (final CommandCardIcon icon : row) {
+				if (icon != null) {
+					icon.clear();
+				}
+			}
+		}
+	}
+
 	/** The item hints describe mouse use; on a touch screen the same actions are a tap and a drag. */
 	static String touchItemHint(final GameUI strings, final String hint) {
 		if (!TouchInputRouter.isActive() || (hint == null)) {

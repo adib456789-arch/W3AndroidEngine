@@ -118,6 +118,11 @@ final class MapViewerEffects {
 			final RenderUnit renderPeerSource, final RenderWidget renderPeerTarget, final Float duration) {
 		final LightningEffectModel lightningEffectModel = viewer.lightningTypeToModel.get(lightningId);
 		if ((lightningEffectModel != null) && (renderPeerSource != null) && (renderPeerTarget != null)) {
+			// A negative duration lasts until removed; one of zero shows no bolt at all.
+			final float lifeSpan = duration != null ? duration : lightningEffectModel.getDuration();
+			if (lifeSpan == 0) {
+				return SimulationRenderComponentLightning.DO_NOTHING;
+			}
 			final LightningEffectNode source = (LightningEffectNode) lightningEffectModel.addInstance();
 			final LightningEffectNode target = (LightningEffectNode) lightningEffectModel.addInstance();
 			// ----- NOTE -----
@@ -127,14 +132,9 @@ final class MapViewerEffects {
 			// Later on we might want a user API for creating unit-attached lightnings that
 			// have a duration specified
 			// by user code
-			if (duration != null) {
-				if (duration >= 0) {
-					source.setLifeSpanRemaining(duration);
-					target.setLifeSpanRemaining(duration);
-				}
-			} else {
-				source.setLifeSpanRemaining(lightningEffectModel.getDuration());
-				target.setLifeSpanRemaining(lightningEffectModel.getDuration());
+			if (lifeSpan > 0) {
+				source.setLifeSpanRemaining(lifeSpan);
+				target.setLifeSpanRemaining(lifeSpan);
 			}
 			source.setFriend(target);
 			target.setFriend(source);
@@ -249,6 +249,28 @@ final class MapViewerEffects {
 			final RenderSpellEffect specialEffect = addSpecialEffectTarget(viewer, modelPath, unit, attachmentPoint);
 			if (specialEffect != null) {
 				renderEffects.add(specialEffect);
+			}
+		}
+		return renderEffects;
+	}
+
+	/** The target art of a buff on a unit for what only the picture knows of: a saved game does not keep it. */
+	static List<RenderSpellEffect> attachBuffArt(final War3MapViewer viewer, final CUnit unit, final War3ID buff,
+			final int most) {
+		final BuffUI buffUI = viewer.abilityDataUI.getBuffUI(buff);
+		if (buffUI == null) {
+			return Collections.emptyList();
+		}
+		final List<RenderSpellEffect> renderEffects = new ArrayList<>();
+		for (final EffectAttachmentUI art : buffUI.getTargetArt()) {
+			if (renderEffects.size() >= most) {
+				break;
+			}
+			final RenderSpellEffect effect = addSpecialEffectTarget(viewer, art.getModelPath(), unit,
+					art.getAttachmentPoint());
+			if (effect != null) {
+				effect.setOrigin(null, null, null, 0, 0, 0);
+				renderEffects.add(effect);
 			}
 		}
 		return renderEffects;

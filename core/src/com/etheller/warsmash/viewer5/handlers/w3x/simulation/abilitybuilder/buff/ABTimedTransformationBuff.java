@@ -14,7 +14,9 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.beha
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.core.ABLocalStoreKeys;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.handler.TransformationHandler;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.handler.TransformationHandler.OnTransformationActions;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.parser.AbilityBuilderSpecialConfigFields;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.timer.DelayInstantTransformationTimer;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.timer.EndFormTimer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.JassGameEventsWar3;
 
 public class ABTimedTransformationBuff extends ABGenericTimedBuff {
@@ -25,6 +27,8 @@ public class ABTimedTransformationBuff extends ABGenericTimedBuff {
 	private boolean keepRatios;
 	private boolean addAlternateTagAfter;
 	private boolean perm;
+	private boolean formReleased;
+	private float formTimeLeft;
 	private float dur;
 	private float transTime;
 	private float landTime;
@@ -77,21 +81,72 @@ public class ABTimedTransformationBuff extends ABGenericTimedBuff {
 	protected void onBuffAdd(CSimulation game, CUnit unit) {
 	}
 
+	/** Leaves the form to whoever takes the buff away: the unit is changed back, or changing back, already. */
+	public void releaseForm() {
+		this.formReleased = true;
+	}
+
+	/** Whether the form is the one the ability gives. */
+	public boolean isFormOf(final AbilityBuilderAbility ability) {
+		return this.abil == ability;
+	}
+
+	/** Puts the unit back in its own form at once. */
+	public void leaveForm(final CSimulation game, final CUnit unit, final boolean playMorph) {
+		this.formReleased = true;
+		TransformationHandler.instantTransformation(game, localStore, unit, targetType, keepRatios, actions, abil,
+				addAlternateTagAfter, perm, playMorph);
+	}
+
+	@Override
+	public void onRemove(final CSimulation game, final CUnit unit) {
+		this.formTimeLeft = getDurationRemaining(game, unit);
+		super.onRemove(game, unit);
+	}
+
+	// Measured on 1.29: when something else than its end takes the buff away (a script that strips the unit of its buffs),
+	// Metamorphosis ends with it at once, and the form of Chemical Rage lasts for the rest of its time without the buff.
 	@Override
 	protected void onBuffRemove(CSimulation game, CUnit unit) {
+		if (this.formReleased || unit.isDead() || unit.isRemovedFromGame()) {
+			return;
+		}
+		final AbilityBuilderSpecialConfigFields fields = this.abil.getConfig().getSpecialFields();
+		if ((fields != null) && (fields.getFormEndsWithBuff() != null)
+				&& fields.getFormEndsWithBuff().callback(game, unit, this.localStore, 0)) {
+			leaveForm(game, unit, true);
+		}
+		else {
+			this.formReleased = true;
+			new EndFormTimer(this, unit, unit.getTypeId(), Math.max(this.formTimeLeft, 0)).start(game);
+		}
+	}
+
+	/** The time of a form whose buff was taken away before is over. */
+	public void endFormWithoutBuff(final CSimulation game, final CUnit unit) {
+		if (unit.isDead()) {
+			if (unit.isHero()) {
+				unit.keepFormUntilRevived(this);
+			}
+		}
+		else {
+			onBuffExpire(game, unit);
+		}
 	}
 
 	@Override
 	public void onDeath(CSimulation game, CUnit unit) {
 		if (unit.isHero()) {
-			TransformationHandler.instantTransformation(game, localStore, unit, targetType, keepRatios, actions, abil,
-					addAlternateTagAfter, perm, true);
+			// Measured on 1.29: the buff ends with the hero, which dies and lies in its form until it is revived.
+			unit.keepFormUntilRevived(this);
+			releaseForm();
 			unit.remove(game, this);
 		}
 	}
 
 	@Override
 	protected void onBuffExpire(CSimulation game, CUnit unit) {
+		releaseForm();
 		int visibleOrderId = -1;
 		int transformId = -1;
 		if (abil instanceof AbilityBuilderActiveAbility) {

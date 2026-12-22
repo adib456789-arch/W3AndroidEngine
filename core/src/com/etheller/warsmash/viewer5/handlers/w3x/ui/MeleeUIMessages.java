@@ -69,6 +69,9 @@ final class MeleeUIMessages {
 	private static final float GAME_MESSAGE_LEFT = 0.0527f;
 	private static final float GAME_MESSAGE_BOTTOM = 0.2405f;
 	private static final float GAME_MESSAGE_WIDTH = 0.495f;
+	/** Messages that share the screen with the buttons of the Hero Arena are not wrapped narrower than this. */
+	private static final float GAME_MESSAGE_LEAST_WIDTH = 0.3f;
+	private static final float GAME_MESSAGE_BUTTON_GAP = 0.008f;
 	private static final int GAME_MESSAGE_MAX_LINES = 16;
 	/**
 	 * Game messages keep their font height between lines, but 1.29 draws their letters at four fifths of it, where
@@ -82,6 +85,8 @@ final class MeleeUIMessages {
 	private float gameMessageOffsetX;
 	private float gameMessageOffsetY;
 	private float gameMessageLift;
+	/** How far the messages begin to the right of their place, to stand clear of the Hero Arena stick. */
+	private float gameMessageShift;
 	private long lastErrorMessageExpireTime;
 	private long lastErrorMessageFadeTime;
 	/** Game time: it stands while the game is paused and runs with the game speed. */
@@ -217,7 +222,10 @@ final class MeleeUIMessages {
 		}
 	}
 
-	/** Messages stack up from their bottom line; a chat line lifted by the on-screen keyboard can reach it. */
+	/**
+	 * Messages stack up from their bottom line; a chat line lifted by the on-screen keyboard can reach it, and on a
+	 * narrow screen the Hero Arena stick stands at their left end.
+	 */
 	void liftGameMessages() {
 		float lift = 0;
 		final float chatTop = this.ui.chat.entryTop();
@@ -226,16 +234,47 @@ final class MeleeUIMessages {
 					+ GameUI.convertY(this.ui.uiViewport, GAME_MESSAGE_BOTTOM);
 			lift = Math.max(0, (chatTop + GameUI.convertY(this.ui.uiViewport, 0.005f)) - bottom);
 		}
-		if (lift == this.gameMessageLift) {
+		final float shift = this.gameMessages.isEmpty() ? this.gameMessageShift : stickShift();
+		if ((lift == this.gameMessageLift) && (shift == this.gameMessageShift)) {
 			return;
 		}
 		this.gameMessageLift = lift;
+		this.gameMessageShift = shift;
 		layoutGameMessages();
+	}
+
+	private float messagesLeft() {
+		return this.ui.rootFrame.getFramePointX(FramePoint.LEFT) + GameUI.convertX(this.ui.uiViewport,
+				GAME_MESSAGE_LEFT + (this.gameMessageOffsetX * GAME_MESSAGE_OFFSET_X_SCALE));
+	}
+
+	private float messagesBottom() {
+		return this.ui.rootFrame.getFramePointY(FramePoint.BOTTOM) + GameUI.convertY(this.ui.uiViewport,
+				GAME_MESSAGE_BOTTOM + (this.gameMessageOffsetY * GAME_MESSAGE_OFFSET_Y_SCALE));
+	}
+
+	private float stickShift() {
+		final float left = messagesLeft();
+		final float stickRight = this.ui.arenaStickRight(left, messagesBottom());
+		return Float.isNaN(stickRight) ? 0
+				: Math.max(0, (stickRight + GameUI.convertX(this.ui.uiViewport, GAME_MESSAGE_BUTTON_GAP)) - left);
+	}
+
+	/** As wide as on the original, less where the round buttons of the Hero Arena stand closer to the stick. */
+	private float messageWidth() {
+		final float usual = GameUI.convertX(this.ui.uiViewport, GAME_MESSAGE_WIDTH);
+		final float buttonsLeft = this.ui.arenaButtonsLeft(messagesBottom());
+		if (Float.isNaN(buttonsLeft)) {
+			return usual;
+		}
+		final float room = buttonsLeft - GameUI.convertX(this.ui.uiViewport, GAME_MESSAGE_BUTTON_GAP) - messagesLeft()
+				- this.gameMessageShift;
+		return Math.min(usual, Math.max(room, GameUI.convertX(this.ui.uiViewport, GAME_MESSAGE_LEAST_WIDTH)));
 	}
 
 	private void layoutGameMessages() {
 		final float left = GameUI.convertX(this.ui.uiViewport,
-				GAME_MESSAGE_LEFT + (this.gameMessageOffsetX * GAME_MESSAGE_OFFSET_X_SCALE));
+				GAME_MESSAGE_LEFT + (this.gameMessageOffsetX * GAME_MESSAGE_OFFSET_X_SCALE)) + this.gameMessageShift;
 		float bottom = GameUI.convertY(this.ui.uiViewport,
 				GAME_MESSAGE_BOTTOM + (this.gameMessageOffsetY * GAME_MESSAGE_OFFSET_Y_SCALE)) + this.gameMessageLift;
 		final Iterator<GameMessage> descendingIterator = this.gameMessages.descendingIterator();
@@ -344,7 +383,8 @@ final class MeleeUIMessages {
 				this.ui.rootFrame, color, TextJustify.LEFT, TextJustify.MIDDLE,
 				this.worldFrameUnitMessageFontHeight * GAME_MESSAGE_GLYPH_SCALE);
 		gameMessagesFrame.setLineSpacing(GameUI.convertY(this.ui.uiViewport, this.worldFrameUnitMessageFontHeight));
-		gameMessagesFrame.setWidth(GameUI.convertX(this.ui.uiViewport, GAME_MESSAGE_WIDTH));
+		this.gameMessageShift = stickShift();
+		gameMessagesFrame.setWidth(messageWidth());
 
 		gameMessagesFrame.setFontShadowColor(new Color(0f, 0f, 0f, 0.9f));
 		gameMessagesFrame.setFontShadowOffsetX(GameUI.convertX(this.ui.uiViewport, 0.001f));

@@ -4,6 +4,7 @@ import java.util.Map;
 
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CUnit;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.behavior.callback.booleancallbacks.ABBooleanCallback;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.behavior.callback.unitcallbacks.ABUnitCallback;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.core.ABAction;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.BehaviorNextBehaviorVisitor;
@@ -14,6 +15,7 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.CRangedBe
 public class ABActionChangeAttackActionToMovement implements ABAction {
 
 	private ABUnitCallback unit;
+	private ABBooleanCallback staysInPlace;
 
 	@Override
 	public void runAction(CSimulation game, CUnit caster, Map<String, Object> localStore, final int castId) {
@@ -28,6 +30,10 @@ public class ABActionChangeAttackActionToMovement implements ABAction {
 						&& (targetUnit.getCurrentBehavior().visit(BehaviorNextBehaviorVisitor.INSTANCE) != null)
 						&& (targetUnit.getCurrentBehavior().visit(BehaviorNextBehaviorVisitor.INSTANCE)
 								.getBehaviorCategory() == CBehaviorCategory.ATTACK)))) {
+			// Measured on 1.29: the Invisibility spell leaves the unit where it stands.
+			if ((this.staysInPlace != null) && this.staysInPlace.callback(game, caster, localStore, castId)) {
+				targetUnit.endFightWithoutReturn();
+			}
 			targetUnit.performDefaultBehavior(game);
 		}
 		else if (targetUnit.getCurrentBehavior().getBehaviorCategory() == CBehaviorCategory.ATTACK) {

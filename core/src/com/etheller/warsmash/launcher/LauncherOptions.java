@@ -188,6 +188,11 @@ public final class LauncherOptions {
 
 	public static final Row PARTICLES = new Row("options_particles", Kind.RADIO, "particles", 2, "options_low",
 			"options_medium", "options_high").applies(Applies.LIVE);
+	public static final String KEY_FIRE_QUALITY = "fireQuality";
+	/** How much of a burning building's fire is drawn: Off, Low (one fire), Medium (two) or High (all of them). */
+	public static final Row FIRE_QUALITY = new Row("options_fire_quality", Kind.RADIO, KEY_FIRE_QUALITY, 3,
+			"options_shadows_off", "options_low", "options_medium", "options_high").tip("options_fire_quality_tip")
+					.applies(Applies.LIVE);
 	/** The stored unit shadows: 0 off, 1 a blob, 2 the models' own shadows. Shown as part of {@link #SHADOW_QUALITY}. */
 	private static final Row UNIT_SHADOWS = new Row("options_shadow_quality", Kind.RADIO, "unitShadowMode",
 			"unitShadows", 2, "options_shadows_off", "options_low", "options_high")
@@ -323,7 +328,7 @@ public final class LauncherOptions {
 	public static final Row HERO_BARS = check("options_hero_bars", "newHeroBars", true);
 
 	/** Every engine setting of the table, each shown in exactly one place of the Options. */
-	public static final List<Row> ALL = Collections.unmodifiableList(Arrays.asList(PARTICLES, SHADOW_QUALITY,
+	public static final List<Row> ALL = Collections.unmodifiableList(Arrays.asList(PARTICLES, FIRE_QUALITY, SHADOW_QUALITY,
 			GAMMA, PERF_INDICATOR, SOUND_EFFECTS, SOUND_VOLUME, MUSIC, MUSIC_VOLUME, AMBIENT_SOUNDS,
 			MOVEMENT_SOUNDS, UNIT_SOUNDS, SUBTITLES, DRAG_SCROLL, KEY_SCROLL, EDGE_SCROLL, TOOLTIPS, HEALTH_BARS,
 			FORMATION, CINE_PORTRAITS, HERO_BARS));

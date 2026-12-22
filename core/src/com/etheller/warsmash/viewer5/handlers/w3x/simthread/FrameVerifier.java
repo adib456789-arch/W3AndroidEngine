@@ -153,6 +153,7 @@ public final class FrameVerifier {
 		flags |= unit.getHeroData() != null && !unit.getHeroData().isDisabled() ? UnitFrameState.HERO : 0;
 		flags |= unit.getMovementType() == MovementType.FLY ? UnitFrameState.FLYING : 0;
 		flags |= unit.isHero() && !unit.isIllusion() && (unit.getHeroData() != null) ? UnitFrameState.HERO_BAR : 0;
+		flags |= unit.isPaused() ? UnitFrameState.PAUSED : 0;
 		flags |= unit.isHideHeroMinimap() ? UnitFrameState.HIDE_HERO_MINIMAP : 0;
 		flags |= unit.getClassifications().contains(CUnitClassification.SUMMONED) ? UnitFrameState.SUMMONED : 0;
 		return flags;

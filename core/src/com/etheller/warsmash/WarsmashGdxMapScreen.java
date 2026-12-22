@@ -1661,11 +1661,13 @@ public class WarsmashGdxMapScreen implements InputProcessor, Screen, TouchTarget
 			dispose();
 			return;
 		}
-		Gdx.app.postRunnable(new Runnable() {
-			@Override
-			public void run() {
-				dispose();
-			}
+		// The Android backend keeps the runnables of a frame until the next frame's, so one that still named this
+		// screen would hold the whole finished game while the next one, started by a later runnable, is read.
+		final WarsmashGdxMapScreen[] left = { this };
+		Gdx.app.postRunnable(() -> {
+			final WarsmashGdxMapScreen screen = left[0];
+			left[0] = null;
+			screen.dispose();
 		});
 	}
 }

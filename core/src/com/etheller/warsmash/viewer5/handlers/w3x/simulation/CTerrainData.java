@@ -17,6 +17,7 @@ import com.etheller.warsmash.units.DataTable;
 import com.etheller.warsmash.units.Element;
 import com.etheller.warsmash.util.War3ID;
 import com.etheller.warsmash.util.WorldEditStrings;
+import com.etheller.warsmash.viewer5.handlers.w3x.save.SavedFormerly;
 
 /**
  * The map's terrain as the game rules see it, read from the map file and the terrain data tables: cliff levels,
@@ -46,6 +47,8 @@ public final class CTerrainData {
 	private final List<Integer> groundTileIds = new ArrayList<>();
 	/** Tile types the terrain data tables know, or null to take any. */
 	private Set<String> knownTileTypes;
+	/** The tile type blight turns the ground into, 0 for none. */
+	private int blightGroundTile;
 
 	/** A terrain with no ramp models and water at the map's own height, for tests. */
 	public CTerrainData(final War3MapW3e w3eFile, final char tileset) {
@@ -130,19 +133,89 @@ public final class CTerrainData {
 		}
 		final Element waterInfo = waterTable.get(w3eFile.getTileset() + "Sha");
 		final float waterHeightOffset = waterInfo != null ? waterInfo.getFieldFloatValue("height") : 0;
-		final CTerrainData terrainData = new CTerrainData(w3eFile, tileset, new CCliffLayout.CliffTypes() {
-			@Override
-			public String getRampModelDir(final int cliffType) {
-				return rampModelDirs.get(cliffType);
-			}
-
-			@Override
-			public boolean has(final String path) {
-				return dataSource.has(path);
-			}
-		}, waterHeightOffset);
+		final CTerrainData terrainData = new CTerrainData(w3eFile, tileset, new SlkCliffTypes(rampModelDirs, dataSource),
+				waterHeightOffset);
 		terrainData.knownTileTypes = tileTypes;
+		terrainData.setBlightGroundTile(findBlightGroundTile(terrainTable, w3eFile.getTileset()));
 		return terrainData;
+	}
+
+	/**
+	 * The ground type blight turns a corner into: the tileset's tile with the lowest blight priority in the terrain
+	 * table (Rough Dirt in Lordaeron Summer), or 0 when the table has none for the tileset.
+	 */
+	public static int findBlightGroundTile(final DataTable terrainTable, final char tileset) {
+		int best = 0;
+		int bestPriority = Integer.MAX_VALUE;
+		for (final String id : terrainTable.keySet()) {
+			// Cliff tiles (cAc2, ...) share the table under a lower case c.
+			if ((id.length() != 4) || (id.charAt(0) != Character.toUpperCase(tileset))) {
+				continue;
+			}
+			final Element tile = terrainTable.get(id);
+			final String priority = tile.getField("blightPri");
+			if ((priority == null) || priority.isEmpty()) {
+				continue;
+			}
+			final int value = tile.getFieldValue("blightPri");
+			final int tileType = War3ID.fromString(id).getValue();
+			if ((value < bestPriority) || ((value == bestPriority) && (tileType < best))) {
+				best = tileType;
+				bestPriority = value;
+			}
+		}
+		return best;
+	}
+
+	/** The ground type blight turns a corner into, 0 when the terrain data names none. */
+	public int getBlightGroundTile() {
+		return this.blightGroundTile;
+	}
+
+	public void setBlightGroundTile(final int tileType) {
+		this.blightGroundTile = tileType;
+	}
+
+	/**
+	 * Blight came to the corner (column, row): it takes the blight ground type and keeps its variation. True when the
+	 * type changed.
+	 */
+	public boolean setBlightGround(final int column, final int row) {
+		if ((this.blightGroundTile == 0) || (column < 0) || (column >= this.columns) || (row < 0)
+				|| (row >= this.rows)) {
+			return false;
+		}
+		final CTerrainCorner corner = this.corners[column][row];
+		final int index = corner.getGroundTexture();
+		if (((index < this.groundTileIds.size()) && (this.groundTileIds.get(index) == this.blightGroundTile))
+				|| !canTakeTerrainType(this.blightGroundTile)) {
+			return false;
+		}
+		setTerrainType(column, row, this.blightGroundTile, corner.getGroundVariation());
+		return true;
+	}
+
+	/** A class of its own, as saves keep it: the number of an anonymous one changes with the next edit above it. */
+	private static final class SlkCliffTypes implements CCliffLayout.CliffTypes {
+		@SavedFormerly("val$rampModelDirs")
+		private final List<String> rampModelDirs;
+		@SavedFormerly("val$dataSource")
+		private final DataSource dataSource;
+
+		private SlkCliffTypes(final List<String> rampModelDirs, final DataSource dataSource) {
+			this.rampModelDirs = rampModelDirs;
+			this.dataSource = dataSource;
+		}
+
+		@Override
+		public String getRampModelDir(final int cliffType) {
+			return this.rampModelDirs.get(cliffType);
+		}
+
+		@Override
+		public boolean has(final String path) {
+			return this.dataSource.has(path);
+		}
 	}
 
 	/** Changes whenever the ramps that cut or keep sight between cliff levels change. */

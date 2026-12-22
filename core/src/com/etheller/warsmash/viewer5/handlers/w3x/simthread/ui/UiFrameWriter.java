@@ -360,7 +360,15 @@ public final class UiFrameWriter {
 				local, ui.commandCard, ui.active);
 		fillDetails(game, active, ui.active, local);
 		writeFlags(game, active, ui.flags);
-		final long hash = (layoutHash(ui.commandCard) * 31) + stockVersion(active);
+		stampLayout(ui, stockVersion(active));
+	}
+
+	/** Raises the layout version when what the panel lays out from the frame is no longer what it was. */
+	void stampLayout(final UiFrameState ui, final int stockVersion) {
+		long hash = (layoutHash(ui.commandCard) * 31) + stockVersion;
+		for (int i = 0; i < ui.selectedCount; i++) {
+			hash = (((hash * 31) + ui.selected[i]) * 31) + ui.selectedDetails[i].typeId;
+		}
 		if (hash != this.lastLayoutHash) {
 			this.lastLayoutHash = hash;
 			this.layoutVersion++;

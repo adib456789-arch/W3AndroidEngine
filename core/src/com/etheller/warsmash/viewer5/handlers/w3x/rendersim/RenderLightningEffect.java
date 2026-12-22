@@ -19,6 +19,7 @@ public class RenderLightningEffect extends AllocatedHandle implements Simulation
 	private float[] color;
 	private Object savedForm;
 	private boolean checkVisibility;
+	private boolean over;
 
 	public RenderLightningEffect(LightningEffectNode source, LightningEffectNode target, War3MapViewer viewer,
 			String lightningId, CUnit sourceUnit, CWidget targetWidget, float x1, float y1, float z1, float x2,
@@ -82,6 +83,16 @@ public class RenderLightningEffect extends AllocatedHandle implements Simulation
 		this.savedForm = savedForm;
 	}
 
+	/** Passes time, also out of view; takes the lightning off its units and returns true once its life span is over. */
+	public boolean update(final float dt) {
+		final boolean expired = this.source.age(dt);
+		this.target.age(dt);
+		if (expired) {
+			remove();
+		}
+		return expired;
+	}
+
 	@Override
 	public void remove() {
 		// The scene also draws the children of every visible unit, so a removed lightning leaves its unit
@@ -89,6 +100,12 @@ public class RenderLightningEffect extends AllocatedHandle implements Simulation
 		target.setParent(null);
 		source.detach();
 		target.detach();
+		this.over = true;
+	}
+
+	@Override
+	public boolean isOver() {
+		return this.over;
 	}
 
 	@Override

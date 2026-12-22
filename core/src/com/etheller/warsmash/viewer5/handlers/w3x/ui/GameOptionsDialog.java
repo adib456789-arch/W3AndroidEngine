@@ -120,6 +120,8 @@ final class GameOptionsDialog {
 	private ScrollBarFrame gamma;
 	private CheckBoxFrame vSync;
 	private int particles;
+	private int fireQuality;
+	private PopupMenuFrame fireQualityMenu;
 	private int unitShadows;
 	private int renderScale;
 	private int frameCap;
@@ -950,6 +952,67 @@ final class GameOptionsDialog {
 		hide("ModelDetailLabel", "ModelDetailValue", "AnimQualityLabel", "AnimQualityValue", "TextureQualityLabel",
 				"TextureQualityValue", "ResolutionValue", "SpellFilterLabel", "SpellFilterValue",
 				"SpellDetailLabel", "SpellDetailValue", "GammaValue");
+		addFireQualityLine();
+	}
+
+	/**
+	 * The panel has no line for it either: one more, made from the definitions of the FPS limit line and placed under
+	 * it, in the room the hidden lines leave.
+	 */
+	private void addFireQualityLine() {
+		final UIFrame lastLabel = frame("OcclusionLabel");
+		final UIFrame lastMenu = frame("EscOptionsOcclusionMenu");
+		final FrameDefinition panel = this.rootFrame.getTemplates().getFrame("EscMenuOptionsPanel");
+		final FrameDefinition labelDefinition = panel == null ? null : definition(panel, "OcclusionLabel");
+		final FrameDefinition menuDefinition = panel == null ? null : definition(panel, "EscOptionsOcclusionMenu");
+		if ((lastLabel == null) || (lastMenu == null) || (labelDefinition == null) || (menuDefinition == null)
+				|| !(lastLabel.getParent() instanceof AbstractUIFrame)) {
+			return;
+		}
+		final AbstractUIFrame videoPanel = (AbstractUIFrame) lastLabel.getParent();
+		final FrameDefinition label = new FrameDefinition(labelDefinition.getFrameClass(),
+				labelDefinition.getFrameType(), "SmashFireQualityLabel");
+		label.inheritFrom(labelDefinition, true);
+		final FrameDefinition menu = new FrameDefinition(menuDefinition.getFrameClass(), menuDefinition.getFrameType(),
+				"SmashFireQualityMenu");
+		menu.inheritFrom(menuDefinition, true);
+		final UIFrame labelFrame = this.rootFrame.inflate(label, videoPanel, null,
+				label.has("DecorateFileNames") || panel.has("DecorateFileNames"));
+		final UIFrame menuFrame = this.rootFrame.inflate(menu, videoPanel, null,
+				menu.has("DecorateFileNames") || panel.has("DecorateFileNames"));
+		if (!(labelFrame instanceof StringFrame) || !(menuFrame instanceof PopupMenuFrame)
+				|| !(((PopupMenuFrame) menuFrame).getPopupMenuFrame() instanceof MenuFrame)) {
+			return;
+		}
+		// The lines above are as far apart as their own heights and this gap.
+		final float gap = GameUI.convertY(this.uiViewport, -0.004f);
+		labelFrame.addSetPoint(new SetPoint(FramePoint.TOPLEFT, lastLabel, FramePoint.BOTTOMLEFT, 0, gap));
+		menuFrame.addSetPoint(new SetPoint(FramePoint.TOPLEFT, lastMenu, FramePoint.BOTTOMLEFT, 0, gap));
+		videoPanel.add(labelFrame);
+		videoPanel.add(menuFrame);
+		this.rootFrame.setText((StringFrame) labelFrame, this.rootFrame.smashString("SMASH_FIRE_QUALITY",
+				LauncherText.get(LauncherOptions.FIRE_QUALITY.label) + ":"));
+		final List<MenuItem> levels = new ArrayList<>();
+		for (final String name : LauncherOptions.FIRE_QUALITY.choices) {
+			levels.add(new MenuItem(LauncherText.get(name), -2));
+		}
+		((MenuFrame) ((PopupMenuFrame) menuFrame).getPopupMenuFrame()).setItems(this.uiViewport, levels);
+		this.fireQualityMenu = (PopupMenuFrame) menuFrame;
+		setUpPopup("SmashFireQualityMenu", index -> this.fireQuality = index);
+	}
+
+	/** The definition of a frame of the panel, at any depth. */
+	private static FrameDefinition definition(final FrameDefinition parent, final String name) {
+		for (final FrameDefinition child : parent.getInnerFrames()) {
+			if (name.equals(child.getName())) {
+				return child;
+			}
+			final FrameDefinition found = definition(child, name);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
 	}
 
 	/** A line of the panel under the launcher's name for its setting. */
@@ -1169,6 +1232,8 @@ final class GameOptionsDialog {
 		setSlider(this.gamma, options.getGamma());
 		check(this.vSync, options.isVSync());
 		this.particles = options.getParticles();
+		this.fireQuality = options.getFireQuality();
+		showPopupValue(this.fireQualityMenu, this.fireQuality);
 		this.unitShadows = options.shownShadowQuality();
 		showPopupValue((PopupMenuFrame) frame("EscOptionsParticlesMenu"), this.particles);
 		showPopupValue((PopupMenuFrame) frame("EscOptionsShadowsMenu"), this.unitShadows);
@@ -1192,6 +1257,9 @@ final class GameOptionsDialog {
 		options.setGamma(value(this.gamma, options.getGamma()));
 		options.setVSync(checked(this.vSync, options.isVSync()));
 		options.setParticles(this.particles);
+		if (this.fireQualityMenu != null) {
+			options.setFireQuality(this.fireQuality);
+		}
 		if (this.unitShadows != options.shownShadowQuality()) {
 			options.setShadowQuality(this.unitShadows);
 		}

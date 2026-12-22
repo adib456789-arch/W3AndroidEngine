@@ -56,6 +56,10 @@ class OrderReceiversReentrancyTest {
 		}
 
 		@Override
+		public void endChannelBeforeRecast(final CSimulation game, final CAbility ability) {
+		}
+
+		@Override
 		public void fireOrderEvents(final CSimulation game, final COrderNoTarget order) {
 		}
 

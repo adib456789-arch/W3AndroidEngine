@@ -154,7 +154,6 @@ public class CBehaviorAbilityBuilderNoTarget implements ABBehavior {
 
 	@Override
 	public CBehavior update(final CSimulation game) {
-		boolean wasChanneling = this.channeling;
 		if (this.castStartTick == 0) {
 			this.castStartTick = game.getGameTurnTick();
 
@@ -180,7 +179,7 @@ public class CBehaviorAbilityBuilderNoTarget implements ABBehavior {
 				this.unit.fireSpellEvents(game, JassGameEventsWar3.EVENT_UNIT_SPELL_CAST, this.ability, null);
 				this.doneCastTime = true;
 			}
-			CBehavior beh = tryDoEffect(game, wasChanneling);
+			CBehavior beh = tryDoEffect(game);
 			if (beh != null) {
 				cleanupInputs();
 				return beh;
@@ -230,7 +229,7 @@ public class CBehaviorAbilityBuilderNoTarget implements ABBehavior {
 			}
 			if (this.doneCastTime
 					&& (this.doneEffect || this.castPoint.check(game, this::effectAtCastPoint))) {
-				final CBehavior next = effectAtPoint(game, wasChanneling);
+				final CBehavior next = effectAtPoint(game);
 				if (next != null) {
 					return next;
 				}
@@ -274,8 +273,8 @@ public class CBehaviorAbilityBuilderNoTarget implements ABBehavior {
 	}
 
 	/** Past the cast point: the effect, then a channel tick; a behavior to switch to, or null. */
-	private CBehavior effectAtPoint(final CSimulation game, final boolean wasChanneling) {
-		CBehavior beh = tryDoEffect(game, wasChanneling);
+	private CBehavior effectAtPoint(final CSimulation game) {
+		CBehavior beh = tryDoEffect(game);
 		if (beh != null) {
 			cleanupInputs();
 			return beh;
@@ -294,13 +293,13 @@ public class CBehaviorAbilityBuilderNoTarget implements ABBehavior {
 				|| this.unit.isDead()) {
 			return;
 		}
-		final CBehavior next = effectAtPoint(game, this.channeling);
+		final CBehavior next = effectAtPoint(game);
 		if ((next != null) && (next != this)) {
 			this.unit.beginBehavior(game, next);
 		}
 	}
 
-	private CBehavior tryDoEffect(CSimulation game, boolean wasChanneling) {
+	private CBehavior tryDoEffect(CSimulation game) {
 		boolean wasEffectDone = this.doneEffect;
 		if (!wasEffectDone) {
 			// Instant casts paid already; others pay mana and start the cooldown at the effect, so a cast stopped
@@ -326,8 +325,9 @@ public class CBehaviorAbilityBuilderNoTarget implements ABBehavior {
 			this.unit.fireSpellEvents(game, JassGameEventsWar3.EVENT_UNIT_SPELL_EFFECT, this.ability, null);
 		}
 		this.channeled |= this.channeling;
-		this.channeling = this.channeling && this.doChannelTick(game, this.unit);
-		if (wasEffectDone && wasChanneling && !this.channeling) {
+		final boolean channelStarted = this.channeling;
+		this.channeling = channelStarted && this.doChannelTick(game, this.unit);
+		if (channelStarted && !this.channeling) {
 			endChannel(game, false);
 			return this.unit.pollNextOrderBehavior(game);
 		}
@@ -356,7 +356,7 @@ public class CBehaviorAbilityBuilderNoTarget implements ABBehavior {
 
 			this.ability.runBeginCastingActions(game, unit, orderId);
 
-			CBehavior beh = tryDoEffect(game, false);
+			CBehavior beh = tryDoEffect(game);
 			if (beh != null) {
 				cleanupInputs();
 				this.unit.beginBehavior(game, beh);

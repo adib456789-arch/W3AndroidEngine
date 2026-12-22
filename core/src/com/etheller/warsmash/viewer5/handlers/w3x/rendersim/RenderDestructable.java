@@ -31,6 +31,8 @@ public class RenderDestructable extends RenderDoodad implements RenderWidget {
 	private float life;
 	public Rectangle walkableBounds;
 	private final CDestructable simulationDestructable;
+	/** Where the picking last found this tree among the rows of a frame, to look there first. */
+	public int treeRowHint = -1;
 	private SplatMover selectionCircle;
 	private SplatMover selectionPreviewHighlight;
 	/** Made when the instance loads, or when the game first asks for it, so what stays out of sight has none. */
@@ -509,7 +511,12 @@ public class RenderDestructable extends RenderDoodad implements RenderWidget {
 	}
 
 	public void setAnimation(final String sequence) {
+		showAnimation(sequence, false);
+	}
+
+	private void showAnimation(final String sequence, final boolean queued) {
 		if (this.instance.isWaiting()) {
+			// a model not seen yet shows what it would have come to: the last one asked for
 			this.waitingAnimation = sequence;
 			return;
 		}
@@ -535,7 +542,12 @@ public class RenderDestructable extends RenderDoodad implements RenderWidget {
 		}
 		this.dead = this.simulationDestructable.isDead();
 		this.life = this.simulationDestructable.getLife();
-		animationListener().playAnimation(true, bestPrimaryTag, secondaryTags, 1.0f, true);
+		if (queued) {
+			animationListener().queueAnimation(bestPrimaryTag, secondaryTags, true);
+		}
+		else {
+			animationListener().playAnimation(true, bestPrimaryTag, secondaryTags, 1.0f, true);
+		}
 	}
 
 	public void setHidden(final boolean hidden) {
@@ -549,11 +561,9 @@ public class RenderDestructable extends RenderDoodad implements RenderWidget {
 		}
 	}
 
-	/**
-	 * Destructable animations are single sequences here, so a queued one plays right away.
-	 */
+	/** Plays the animation once the current one has ended: an elevator rises before it stands at its new height. */
 	public void queueAnimation(final String sequence) {
-		setAnimation(sequence);
+		showAnimation(sequence, true);
 	}
 
 	public void setAnimationSpeed(final float speed) {

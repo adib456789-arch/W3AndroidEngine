@@ -7,6 +7,7 @@ import com.badlogic.gdx.math.Rectangle;
 import com.etheller.warsmash.util.Quadtree;
 import com.etheller.warsmash.util.QuadtreeIntersector;
 import com.etheller.warsmash.viewer5.handlers.w3x.environment.PathingGrid;
+import com.etheller.warsmash.viewer5.handlers.w3x.save.SavedTransient;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CUnit;
 
 public class CRegionManager {
@@ -16,6 +17,18 @@ public class CRegionManager {
 	private final Rectangle pointQuery = new Rectangle();
 	/** Rows are made when a region first takes a cell in them: a big map has millions of cells and few regions. */
 	private final List<CRegion>[][] cellRegions;
+	/**
+	 * The last change of a cell's list: the cells of a region mostly held the same list before and share the new one.
+	 * The lists in the cells are never changed, a cell gets another one instead.
+	 */
+	@SavedTransient
+	private transient List<CRegion> changedFrom;
+	@SavedTransient
+	private transient CRegion changedBy;
+	@SavedTransient
+	private transient boolean changeAdded;
+	@SavedTransient
+	private transient List<CRegion> changedTo;
 	private final PathingGrid pathingGrid;
 	private transient int enterTriggerDepth;
 	private transient CUnit silentEnterUnit;
@@ -32,17 +45,48 @@ public class CRegionManager {
 		return (row == null) ? null : row[x];
 	}
 
-	private List<CRegion> cellRegionsForAdd(final int y, final int x) {
+	/** A cell holds a region once, so that taking the cell out of the region takes it out of the cell. */
+	private void addToCell(final CRegion region, final int y, final int x) {
 		List<CRegion>[] row = this.cellRegions[y];
 		if (row == null) {
 			this.cellRegions[y] = row = new List[this.pathingGrid.getWidth()];
 		}
-		List<CRegion> list = row[x];
-		if (list == null) {
-			// Most cells hold one region; a default list would reserve room for ten.
-			row[x] = list = new ArrayList<>(1);
+		final List<CRegion> list = row[x];
+		if ((list == null) || !list.contains(region)) {
+			row[x] = changed(list, region, true);
 		}
-		return list;
+	}
+
+	private void removeFromCell(final CRegion region, final int y, final int x) {
+		final List<CRegion> list = cellRegionsAt(y, x);
+		if ((list != null) && list.contains(region)) {
+			this.cellRegions[y][x] = changed(list, region, false);
+		}
+	}
+
+	private List<CRegion> changed(final List<CRegion> list, final CRegion region, final boolean added) {
+		if ((this.changedBy != region) || (this.changedFrom != list) || (this.changeAdded != added)) {
+			final List<CRegion> result;
+			if (added) {
+				result = new ArrayList<>((list == null ? 0 : list.size()) + 1);
+				if (list != null) {
+					result.addAll(list);
+				}
+				result.add(region);
+			}
+			else if (list.size() == 1) {
+				result = null;
+			}
+			else {
+				result = new ArrayList<>(list);
+				result.remove(region);
+			}
+			this.changedBy = region;
+			this.changedFrom = list;
+			this.changeAdded = added;
+			this.changedTo = result;
+		}
+		return this.changedTo;
 	}
 
 	public void addRectForRegion(final CRegion region, final Rectangle rect) {
@@ -58,12 +102,14 @@ public class CRegionManager {
 		this.pointChecker.reset(enumFunction, x, y);
 		this.regionTree.intersect(this.pointQuery.set(x - 1f, y - 1f, 2f, 2f), this.pointChecker);
 		if (this.pointChecker.includesComplex) {
-			final List<CRegion> cellRegionsAtPoint = cellRegionsAt(cellY(y), cellX(x));
-			if (cellRegionsAtPoint != null) {
-				for (int i = 0; i < cellRegionsAtPoint.size(); i++) {
-					if (enumFunction.call(cellRegionsAtPoint.get(i))) {
-						return;
-					}
+			final int cellY = cellY(y);
+			final int cellX = cellX(x);
+			// Read again for each: an enter trigger run by the call may change the regions of the cell.
+			List<CRegion> cellRegionsAtPoint;
+			for (int i = 0; ((cellRegionsAtPoint = cellRegionsAt(cellY, cellX)) != null)
+					&& (i < cellRegionsAtPoint.size()); i++) {
+				if (enumFunction.call(cellRegionsAtPoint.get(i))) {
+					return;
 				}
 			}
 		}
@@ -131,15 +177,8 @@ public class CRegionManager {
 		final int maxY = cellY(currentBounds.y + currentBounds.height);
 		for (int x = minX; x <= maxX; x++) {
 			for (int y = minY; y <= maxY; y++) {
-				addOnce(cellRegionsForAdd(y, x), region);
+				addToCell(region, y, x);
 			}
-		}
-	}
-
-	/** A cell holds a region once, so that taking the cell out of the region takes it out of the cell. */
-	private static void addOnce(final List<CRegion> cell, final CRegion region) {
-		if (!cell.contains(region)) {
-			cell.add(region);
 		}
 	}
 
@@ -150,10 +189,7 @@ public class CRegionManager {
 		final int maxY = cellY(currentBounds.y + currentBounds.height);
 		for (int x = minX; x <= maxX; x++) {
 			for (int y = minY; y <= maxY; y++) {
-				final List<CRegion> list = cellRegionsAt(y, x);
-				if (list != null) {
-					list.remove(region);
-				}
+				removeFromCell(region, y, x);
 			}
 		}
 	}
@@ -206,7 +242,7 @@ public class CRegionManager {
 			final Rectangle boundsToUpdate) {
 		final int cellX = cellX(x);
 		final int cellY = cellY(y);
-		addOnce(cellRegionsForAdd(cellY, cellX), region);
+		addToCell(region, cellY, cellX);
 		final float worldX = this.pathingGrid.getWorldX(cellX);
 		final float worldY = this.pathingGrid.getWorldY(cellY);
 		final float wMinX = worldX - 16f;
@@ -218,10 +254,7 @@ public class CRegionManager {
 			final Rectangle boundsToUpdate) {
 		final int cellX = cellX(x);
 		final int cellY = cellY(y);
-		final List<CRegion> list = cellRegionsAt(cellY, cellX);
-		if (list != null) {
-			list.remove(region);
-		}
+		removeFromCell(region, cellY, cellX);
 		// A cell strictly inside the bounds leaves them as they are: other cells still reach every edge.
 		final float worldX = this.pathingGrid.getWorldX(cellX);
 		final float worldY = this.pathingGrid.getWorldY(cellY);

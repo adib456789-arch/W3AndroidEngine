@@ -231,7 +231,6 @@ public class CBehaviorAbilityBuilderBase extends CAbstractRangedBehavior impleme
 
 	@Override
 	public CBehavior update(final CSimulation game, final boolean withinFacingWindow) {
-		final boolean wasChanneling = this.channeling;
 		if ((this.castStartTick == 0) && isTurningToCast(withinFacingWindow)) {
 			return this;
 		}
@@ -281,7 +280,7 @@ public class CBehaviorAbilityBuilderBase extends CAbstractRangedBehavior impleme
 				this.unit.fireSpellEvents(game, JassGameEventsWar3.EVENT_UNIT_SPELL_CAST, this.ability, this.target);
 				this.doneCastTime = true;
 			}
-			CBehavior beh = tryDoEffect(game, wasChanneling);
+			CBehavior beh = tryDoEffect(game);
 			if (beh != null) {
 				cleanupInputs();
 				return beh;
@@ -347,7 +346,7 @@ public class CBehaviorAbilityBuilderBase extends CAbstractRangedBehavior impleme
 
 			if (this.doneCastTime
 					&& (this.doneEffect || this.castPoint.check(game, this::effectAtCastPoint))) {
-				final CBehavior next = effectAtPoint(game, wasChanneling);
+				final CBehavior next = effectAtPoint(game);
 				if (next != null) {
 					return next;
 				}
@@ -438,13 +437,13 @@ public class CBehaviorAbilityBuilderBase extends CAbstractRangedBehavior impleme
 	}
 
 	/** Past the cast point: the effect, then a channel tick; a behavior to switch to, or null. */
-	private CBehavior effectAtPoint(final CSimulation game, final boolean wasChanneling) {
+	private CBehavior effectAtPoint(final CSimulation game) {
 		if (this.castPointTicks > this.castTimeEndTick && !this.isWithinRange(game)) {
 			// Unit moved too far, out of range now
 			cleanupInputs();
 			return this.unit.pollNextOrderBehavior(game);
 		}
-		CBehavior beh = tryDoEffect(game, wasChanneling);
+		CBehavior beh = tryDoEffect(game);
 		if (beh != null) {
 			cleanupInputs();
 			return beh;
@@ -463,13 +462,13 @@ public class CBehaviorAbilityBuilderBase extends CAbstractRangedBehavior impleme
 				|| this.unit.isDead()) {
 			return;
 		}
-		final CBehavior next = effectAtPoint(game, this.channeling);
+		final CBehavior next = effectAtPoint(game);
 		if ((next != null) && (next != this)) {
 			this.unit.beginBehavior(game, next);
 		}
 	}
 
-	private CBehavior tryDoEffect(CSimulation game, boolean wasChanneling) {
+	private CBehavior tryDoEffect(CSimulation game) {
 		boolean wasEffectDone = this.doneEffect;
 		if (!wasEffectDone) {
 			// Instant casts paid already; others pay mana and start the cooldown at the effect, so a cast stopped
@@ -518,8 +517,9 @@ public class CBehaviorAbilityBuilderBase extends CAbstractRangedBehavior impleme
 
 		}
 		this.channeled |= this.channeling;
-		this.channeling = this.channeling && this.doChannelTick(game, this.unit, this.target);
-		if (wasEffectDone && wasChanneling && !this.channeling) {
+		final boolean channelStarted = this.channeling;
+		this.channeling = channelStarted && this.doChannelTick(game, this.unit, this.target);
+		if (channelStarted && !this.channeling) {
 			endChannel(game, false);
 			return this.unit.pollNextOrderBehavior(game);
 		}
@@ -574,7 +574,7 @@ public class CBehaviorAbilityBuilderBase extends CAbstractRangedBehavior impleme
 
 			this.ability.runBeginCastingActions(game, unit, orderId);
 
-			CBehavior beh = tryDoEffect(game, false);
+			CBehavior beh = tryDoEffect(game);
 			if (beh != null) {
 				cleanupInputs();
 				this.unit.beginBehavior(game, beh);
@@ -593,6 +593,11 @@ public class CBehaviorAbilityBuilderBase extends CAbstractRangedBehavior impleme
 	}
 
 	public boolean doChannelTick(final CSimulation game, final CUnit caster, final AbilityTarget target) {
+		final CUnit targetUnit = target == null ? null : target.visit(AbilityTargetVisitor.UNIT);
+		if ((targetUnit != null) && targetUnit.isRemovedFromGame()) {
+			this.localStore.put(ABLocalStoreKeys.CHANNELING, false);
+			return false;
+		}
 		this.ability.runChannelTickActions(game, caster, this.orderId);
 		return (boolean) this.localStore.get(ABLocalStoreKeys.CHANNELING);
 	}
@@ -641,6 +646,10 @@ public class CBehaviorAbilityBuilderBase extends CAbstractRangedBehavior impleme
 
 	@Override
 	public boolean isWithinRange(CSimulation simulation) {
+		if (this.doneEffect && this.channeling) {
+			// Measured on 1.29: a channel goes on when its target gets out of the cast range.
+			return true;
+		}
 		float range = this.ability.getCastRange();
 		if (this.castStartTick > 0) {
 			range += simulation.getGameplayConstants().getSpellCastRangeBuffer();

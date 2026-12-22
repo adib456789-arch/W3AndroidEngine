@@ -53,6 +53,14 @@ public class Geoset {
 	public CharBuffer pickFaces;
 	private PickGrid pickGrid;
 	private PickChunks pickChunks;
+	/** The bone of each triangle (of all, when it is one) if each hangs on one, until the pieces are made; else null. */
+	private int[] pickFaceBones;
+	private RigidPose[] pickPieces;
+	/** What is known of each sequence: whether all pieces stay as they were modelled while it plays. */
+	private byte[] pickRests;
+	private static final byte RESTS = 1;
+	private static final byte MOVES = 2;
+	private static final RigidPose[] NO_PIECES = {};
 	/** A geoset with fewer triangles is tested whole: its triangles are large against the model, grouping them saves nothing. */
 	private static final int MIN_TRIANGLES_FOR_CHUNKS = 1024;
 	private ByteBuffer unsafePickVertices;
@@ -87,6 +95,7 @@ public class Geoset {
 			this.unsafePickVertices = pick.unsafe ? pick.vertexBytes : null;
 			this.pickFaces = pick.faceView;
 			this.pickVertices = pick.vertexView;
+			this.pickFaceBones = pick.faceBones;
 		}
 		this.centerZ = (mdlxGeoset.extent.max[2] + mdlxGeoset.extent.min[2]) / 2;
 
@@ -139,8 +148,10 @@ public class Geoset {
 		final CharBuffer faceView;
 		final FloatBuffer vertexView;
 		final boolean unsafe;
+		final int[] faceBones;
 
-		private PickData(final char[] faces, final float[] vertices, final boolean unsafe) {
+		private PickData(final char[] faces, final float[] vertices, final boolean unsafe, final int[] faceBones) {
+			this.faceBones = faceBones;
 			this.unsafe = unsafe;
 			this.faceBytes = pickBuffer(faces.length * 2, unsafe);
 			this.vertexBytes = pickBuffer(vertices.length * 4, unsafe);
@@ -165,7 +176,7 @@ public class Geoset {
 			}
 			final float[] pickVertices = uniquePositions(allVertices, pickFaces);
 			final boolean unsafe = (Gdx.app != null) && (Gdx.app.getType() == ApplicationType.Android);
-			return new PickData(pickFaces, pickVertices, unsafe);
+			return new PickData(pickFaces, pickVertices, unsafe, RigidPose.faceBones(mdlxGeoset));
 		}
 	}
 
@@ -182,6 +193,42 @@ public class Geoset {
 		return this.pickGrid;
 	}
 
+	/**
+	 * The pieces of the geoset that the animation moves as a whole, sorted out when the first ray asks; none when its
+	 * vertices hang on several bones each.
+	 */
+	RigidPose[] pickPieces() {
+		if (this.pickPieces == null) {
+			this.pickPieces = (this.pickFaceBones == null) ? NO_PIECES
+					: RigidPose.split(this.model, this.pickFaceBones, this.pickVertices, this.pickFaces);
+			this.pickFaceBones = null;
+			this.pickRests = new byte[this.model.sequences.size()];
+		}
+		return this.pickPieces;
+	}
+
+	/** Whether a ray meets the triangles where they were modelled at any frame of the sequence. */
+	boolean isPickAtRest(final int sequence, final int frame, final int counter) {
+		if ((this.pickRests != null) && (sequence >= 0) && (sequence < this.pickRests.length)
+				&& (this.pickRests[sequence] != 0)) {
+			return this.pickRests[sequence] == RESTS;
+		}
+		return findPickAtRest(sequence, frame, counter);
+	}
+
+	private boolean findPickAtRest(final int sequence, final int frame, final int counter) {
+		final RigidPose[] pieces = pickPieces();
+		if ((sequence < 0) || (sequence >= this.pickRests.length)) {
+			return true;
+		}
+		boolean rests = true;
+		for (final RigidPose piece : pieces) {
+			rests &= !piece.moveTo(sequence, frame, counter);
+		}
+		this.pickRests[sequence] = rests ? RESTS : MOVES;
+		return rests;
+	}
+
 	/** The triangles gathered for rays that are not vertical, made when the first one asks; null for a small geoset or without pick data. */
 	PickChunks pickChunks() {
 		if ((this.pickChunks == null) && (this.pickVertices != null) && (this.pickFaces != null)
@@ -195,6 +242,9 @@ public class Geoset {
 	void disposePickData() {
 		this.pickGrid = null;
 		this.pickChunks = null;
+		this.pickPieces = null;
+		this.pickRests = null;
+		this.pickFaceBones = null;
 		this.pickVertices = null;
 		this.pickFaces = null;
 		if (this.unsafePickVertices != null) {

@@ -1519,7 +1519,7 @@ final class CampaignNatives {
 		add("UnitSuspendDecay", (arguments, globalScope, triggerScope) -> {
 			final CUnit unit = object(arguments, 0);
 			if (unit != null) {
-				unit.setDecays(!bool(arguments, 1));
+				unit.suspendDecay(this.simulation, bool(arguments, 1));
 			}
 			return null;
 		});

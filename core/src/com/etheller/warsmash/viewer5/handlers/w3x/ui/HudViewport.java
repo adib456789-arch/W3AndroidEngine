@@ -72,14 +72,15 @@ public final class HudViewport extends ExtendViewport {
 	public void update(final int screenWidth, final int screenHeight, final boolean centerCamera) {
 		this.screenWidth = screenWidth;
 		this.screenHeight = screenHeight;
-		final float requestedScale = this.unscaled ? 1 : this.requestedScale;
 		if (this.stretched) {
-			this.scale = Math.max(1, requestedScale);
-			setWorldSize(this.designWidth / this.scale, this.designHeight / this.scale);
+			// Stretched, the design is already as wide as the screen: a larger one would lose both its sides.
+			this.scale = 1;
+			setWorldSize(this.designWidth, this.designHeight);
 			setScreenBounds(0, 0, screenWidth, screenHeight);
 			apply(centerCamera);
 			return;
 		}
+		final float requestedScale = this.unscaled ? 1 : this.requestedScale;
 		final float wideness = (screenWidth * this.designHeight) / (Math.max(1, screenHeight) * this.designWidth);
 		this.scale = Math.max(1, Math.min(requestedScale, wideness));
 		setMinWorldWidth(this.designWidth / this.scale);

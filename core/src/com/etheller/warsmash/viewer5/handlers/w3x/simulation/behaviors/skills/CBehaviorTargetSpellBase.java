@@ -286,7 +286,6 @@ public class CBehaviorTargetSpellBase extends CAbstractRangedBehavior {
 	/** The effect at the cast point, then a channel tick; a behavior to switch to, or null. */
 	private CBehavior effect(final CSimulation simulation) {
 		boolean wasEffectDone = this.doneEffect;
-		boolean wasChanneling = this.channeling;
 		if (!wasEffectDone) {
 			this.doneEffect = true;
 			final int manaCost = CReleaseCheats.manaCost(simulation, this.unit, this.ability.getManaCost());
@@ -311,8 +310,19 @@ public class CBehaviorTargetSpellBase extends CAbstractRangedBehavior {
 			}
 		}
 		this.channeled |= this.channeling;
-		this.channeling = this.channeling && this.ability.doChannelTick(simulation, this.unit, this.target);
-		if (wasEffectDone && wasChanneling && !this.channeling) {
+		if (!wasEffectDone && this.channeling
+				&& ((this.unit.getCurrentBehavior() != this) || this.unit.isDead())) {
+			// The effect or what a script did on it took the caster out of this cast before it was channelling.
+			checkEndChannel(simulation, true);
+			return this.unit.getCurrentBehavior();
+		}
+		if (this.channeling && this.ability.isChannelBroken(this.unit, this.target)) {
+			end(simulation, true);
+			return this.unit.pollNextOrderBehavior(simulation);
+		}
+		final boolean wasChanneling = this.channeling;
+		this.channeling = wasChanneling && this.ability.doChannelTick(simulation, this.unit, this.target);
+		if (wasChanneling && !this.channeling) {
 			endChannel(simulation, false);
 		}
 		return null;

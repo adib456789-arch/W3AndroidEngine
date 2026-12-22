@@ -88,6 +88,20 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 	private static final int MENU_FLOW = 1;
 	private static final int MENU_OWN_PLACE = 2;
 	private int menuPlacement;
+	// Measured: the lists of a building (researches, trained units, upgrades, units for sale) are placed after every
+	// other button, researches first; a button that finds its place taken goes to the next free place after it, or
+	// else the nearest free one before it, a button with no place on the card to the first free place, and a card
+	// that is full loses the rest of the list in order.
+	private static final int LIST_NONE = 0;
+	private static final int LIST_RESEARCH = 1;
+	private static final int LIST_TRAIN = 2;
+	private static final int LIST_SELL = 3;
+	private static final int LIST_UPGRADE = 4;
+	private static final int LIST_GENERIC = 5;
+	private int listPhase;
+	private final int[] listPhaseOf = new int[CommandCardModel.BUILD_CAPACITY];
+	private final int[] listX = new int[CommandCardModel.BUILD_CAPACITY];
+	private final int[] listY = new int[CommandCardModel.BUILD_CAPACITY];
 	private boolean multiSelect;
 	private int localPlayerIndex;
 	private boolean hasStop;
@@ -183,7 +197,119 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 				}
 			}
 		}
+		placeLists();
 		end();
+	}
+
+	/** Gives the buttons of the building's lists their places, in the order the original game does. */
+	private void placeLists() {
+		if (this.card == null) {
+			return;
+		}
+		for (int phase = LIST_RESEARCH; phase <= LIST_GENERIC; phase++) {
+			for (int i = 0; i < this.card.buttonCount; i++) {
+				if (this.listPhaseOf[i] != phase) {
+					continue;
+				}
+				final int slot = phase == LIST_GENERIC ? genericSlot(this.listX[i], this.listY[i])
+						: freeListSlot(this.listX[i], this.listY[i]);
+				if (slot >= 0) {
+					this.occupied[slot] = true;
+					this.card.buttons[i].slot = slot;
+				}
+			}
+		}
+		// The buttons that found no free place are lost: close the gaps in the array.
+		int kept = 0;
+		for (int i = 0; i < this.card.buttonCount; i++) {
+			final CommandButtonModel button = this.card.buttons[i];
+			if (button.slot < 0) {
+				continue;
+			}
+			if (kept != i) {
+				this.card.buttons[i] = this.card.buttons[kept];
+				this.card.buttons[kept] = button;
+				this.listPhaseOf[kept] = this.listPhaseOf[i];
+			}
+			kept++;
+		}
+		this.card.buttonCount = kept;
+	}
+
+	/** The place a button gets while the card is built: its own place, in a menu the free places in turn. */
+	private int ownSlot(final int buttonPositionX, final int buttonPositionY) {
+		int x = Math.max(0, Math.min(COMMAND_CARD_WIDTH - 1, buttonPositionX));
+		int y = Math.max(0, Math.min(COMMAND_CARD_HEIGHT - 1, buttonPositionY));
+		if ((this.menuPlacement == MENU_FLOW)
+				|| ((this.menuPlacement == MENU_OWN_PLACE) && this.occupied[x + (y * COMMAND_CARD_WIDTH)])) {
+			x = 0;
+			y = 0;
+			while ((y < COMMAND_CARD_HEIGHT) && this.occupied[x + (y * COMMAND_CARD_WIDTH)]) {
+				x++;
+				if (x >= COMMAND_CARD_WIDTH) {
+					x = 0;
+					y++;
+				}
+			}
+		}
+		while ((x >= 0) && (y >= 0) && this.occupied[x + (y * COMMAND_CARD_WIDTH)]) {
+			x--;
+			if ((x < 0) && (y != 0)) {
+				x = COMMAND_CARD_WIDTH - 1;
+				y--;
+			}
+		}
+		if ((y < 0) || (x < 0)) {
+			if (y < 0) {
+				y = 0;
+			}
+			if (x < 0) {
+				x = 0;
+			}
+			while ((x < COMMAND_CARD_WIDTH) && (y < COMMAND_CARD_HEIGHT) && this.occupied[x + (y * COMMAND_CARD_WIDTH)]) {
+				x++;
+				if (x >= COMMAND_CARD_WIDTH) {
+					x = 0;
+					y++;
+				}
+			}
+		}
+		if ((x >= COMMAND_CARD_WIDTH) || (x < 0) || (y >= COMMAND_CARD_HEIGHT) || (y < 0)) {
+			return -1;
+		}
+		return x + (y * COMMAND_CARD_WIDTH);
+	}
+
+	private int genericSlot(final int buttonPositionX, final int buttonPositionY) {
+		final int menuPlacement = this.menuPlacement;
+		this.menuPlacement = MENU_NONE;
+		final int slot = ownSlot(buttonPositionX, buttonPositionY);
+		this.menuPlacement = menuPlacement;
+		return slot;
+	}
+
+	private int freeListSlot(final int x, final int y) {
+		final int slots = COMMAND_CARD_WIDTH * COMMAND_CARD_HEIGHT;
+		if ((x < 0) || (x >= COMMAND_CARD_WIDTH) || (y < 0) || (y >= COMMAND_CARD_HEIGHT)) {
+			for (int slot = 0; slot < slots; slot++) {
+				if (!this.occupied[slot]) {
+					return slot;
+				}
+			}
+			return -1;
+		}
+		final int own = x + (y * COMMAND_CARD_WIDTH);
+		for (int slot = own; slot < slots; slot++) {
+			if (!this.occupied[slot]) {
+				return slot;
+			}
+		}
+		for (int slot = own - 1; slot >= 0; slot--) {
+			if (!this.occupied[slot]) {
+				return slot;
+			}
+		}
+		return -1;
 	}
 
 	/** Fills only the buff list of a unit (for the hero bar and the unit under the pointer). */
@@ -207,6 +333,7 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 		this.multiSelect = multiSelect;
 		this.localPlayerIndex = localPlayerIndex;
 		this.hasStop = false;
+		this.listPhase = LIST_NONE;
 		this.hasCancel = false;
 		this.buffVisibleGroups.clear();
 		this.buffTarget = buffs;
@@ -716,55 +843,42 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 		if (this.card == null) {
 			return;
 		}
-		if ((buttonPositionX == -11) || (buttonPositionY == -11)) {
+		final boolean listButton = this.listPhase != LIST_NONE;
+		if (!listButton && ((buttonPositionX == -11) || (buttonPositionY == -11))) {
 			// NOTE some guys said they liked to do this as a hack to hide icons or whatever
 			return;
 		}
-		int x = Math.max(0, Math.min(COMMAND_CARD_WIDTH - 1, buttonPositionX));
-		int y = Math.max(0, Math.min(COMMAND_CARD_HEIGHT - 1, buttonPositionY));
-		if ((this.menuPlacement == MENU_FLOW)
-				|| ((this.menuPlacement == MENU_OWN_PLACE) && this.occupied[x + (y * COMMAND_CARD_WIDTH)])) {
-			x = 0;
-			y = 0;
-			while ((y < COMMAND_CARD_HEIGHT) && this.occupied[x + (y * COMMAND_CARD_WIDTH)]) {
-				x++;
-				if (x >= COMMAND_CARD_WIDTH) {
-					x = 0;
-					y++;
-				}
+		// A building's other abilities (not the rally point and the cancel buttons) take their places after its lists.
+		final boolean genericButton = !listButton && this.unit != null && this.unit.isBuilding()
+				&& (this.menuPlacement == MENU_NONE) && (ability != null) && !menuButton
+				&& (orderId != OrderIds.cancel) && !(ability instanceof CAbilityRally)
+				&& !(ability instanceof CAbilityNeutralBuilding) && !(ability instanceof CAbilityBuildInProgress)
+				&& !(ability instanceof CAbilityAttack) && !(ability instanceof CAbilityMove);
+		int x = 0;
+		int y = 0;
+		if (!listButton && !genericButton) {
+			final int own = ownSlot(buttonPositionX, buttonPositionY);
+			if (own < 0) {
+				return;
 			}
-		}
-		while ((x >= 0) && (y >= 0) && this.occupied[x + (y * COMMAND_CARD_WIDTH)]) {
-			x--;
-			if ((x < 0) && (y != 0)) {
-				x = COMMAND_CARD_WIDTH - 1;
-				y--;
-			}
-		}
-		if ((y < 0) || (x < 0)) {
-			if (y < 0) {
-				y = 0;
-			}
-			if (x < 0) {
-				x = 0;
-			}
-			while ((x < COMMAND_CARD_WIDTH) && (y < COMMAND_CARD_HEIGHT) && this.occupied[x + (y * COMMAND_CARD_WIDTH)]) {
-				x++;
-				if (x >= COMMAND_CARD_WIDTH) {
-					x = 0;
-					y++;
-				}
-			}
-		}
-		if ((x >= COMMAND_CARD_WIDTH) || (x < 0) || (y >= COMMAND_CARD_HEIGHT) || (y < 0)) {
-			return;
+			x = own % COMMAND_CARD_WIDTH;
+			y = own / COMMAND_CARD_WIDTH;
 		}
 		final CommandButtonModel button = this.card.nextButton();
 		if (button == null) {
 			return;
 		}
-		this.occupied[x + (y * COMMAND_CARD_WIDTH)] = true;
-		button.slot = x + (y * COMMAND_CARD_WIDTH);
+		final int index = this.card.buttonCount - 1;
+		this.listPhaseOf[index] = genericButton ? LIST_GENERIC : this.listPhase;
+		if (listButton || genericButton) {
+			this.listX[index] = buttonPositionX;
+			this.listY[index] = buttonPositionY;
+			button.slot = -1;
+		}
+		else {
+			this.occupied[x + (y * COMMAND_CARD_WIDTH)] = true;
+			button.slot = x + (y * COMMAND_CARD_WIDTH);
+		}
 		button.kind = menuButton ? CommandButtonModel.KIND_MENU : kindOf(ability, orderId);
 		button.id = orderId;
 		button.abilityHandleId = handleId;
@@ -919,6 +1033,7 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 	public Void accept(final CAbilityQueue ability) {
 		if ((this.menuBaseOrderId == 0) && ability.isIconShowing()) {
 			this.kindHint = CommandButtonModel.KIND_TRAIN;
+			this.listPhase = LIST_TRAIN;
 			for (final War3ID unitType : ability.getUnitsTrained()) {
 				final IconUI unitUI = this.abilityDataUI.getUnitUI(unitType);
 				if (unitUI != null) {
@@ -937,6 +1052,7 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 				}
 			}
 			this.kindHint = CommandButtonModel.KIND_RESEARCH;
+			this.listPhase = LIST_RESEARCH;
 			for (final War3ID unitType : ability.getResearchesAvailable()) {
 				final CPlayer player = this.game.getPlayer(this.unit.getPlayerIndex());
 				final int unlockCount = player.getTechtreeUnlocked(unitType);
@@ -949,6 +1065,7 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 							goldCost, lumberCost, 0, 0, -1);
 				}
 			}
+			this.listPhase = LIST_NONE;
 			if (this.unit.getBuildQueueTypes()[0] != null) {
 				if (!this.hasCancel) {
 					this.hasCancel = true;
@@ -1005,8 +1122,10 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 								ability.getStock(unitType));
 					}
 					else {
+						this.listPhase = LIST_SELL;
 						addCommandButton(ability, unitUI, ability.getHandleId(), unitType.getValue(), 0, false, false,
 								goldCost, lumberCost, simulationUnitType.getFoodUsed(), 0, ability.getStock(unitType));
+						this.listPhase = LIST_NONE;
 					}
 				}
 			}
@@ -1040,6 +1159,7 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 	@Override
 	public Void accept(final CAbilityUpgrade ability) {
 		if ((this.menuBaseOrderId == 0) && ability.isIconShowing()) {
+			this.listPhase = LIST_UPGRADE;
 			for (final War3ID unitType : ability.getUpgradesTo()) {
 				final IconUI unitUI = this.abilityDataUI.getUnitUI(unitType);
 				if (unitUI != null) {
@@ -1060,6 +1180,7 @@ public final class CommandCardModelBuilder implements CAbilityVisitor<Void> {
 							simulationUnitType.getFoodUsed() - existingUnitType.getFoodUsed(), 0, -1);
 				}
 			}
+			this.listPhase = LIST_NONE;
 			if (this.unit.getBuildQueueTypes()[0] != null) {
 				if (!this.hasCancel) {
 					this.hasCancel = true;

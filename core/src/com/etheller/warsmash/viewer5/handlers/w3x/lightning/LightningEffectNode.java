@@ -89,14 +89,17 @@ public class LightningEffectNode extends BatchedInstance {
 			float textureCoordinateSpeed = 3.5f;
 			textureAnimationPosition += dt * model.getTexCoordScale() * textureCoordinateSpeed;
 			textureAnimationPosition = (((textureAnimationPosition) % 1.0f) + 1.0f) % 1.0f;
-			if(lifeSpanRemaining > 0) {
-				lifeSpanRemaining -= dt;
-				if(lifeSpanRemaining <= 0) {
-					lifeSpanRemaining = 0;
-				}
-				color[3] = lifeSpanRemaining / model.getDuration();
-			}
 		}
+	}
+
+	/** Fades a lightning that has a life span; returns true when the span has run out. */
+	public boolean age(final float dt) {
+		if (this.lifeSpanRemaining <= 0) {
+			return false;
+		}
+		this.lifeSpanRemaining = Math.max(0, this.lifeSpanRemaining - dt);
+		this.color[3] = this.lifeSpanRemaining / ((LightningEffectModel) this.model).getDuration();
+		return this.lifeSpanRemaining == 0;
 	}
 
 	@Override

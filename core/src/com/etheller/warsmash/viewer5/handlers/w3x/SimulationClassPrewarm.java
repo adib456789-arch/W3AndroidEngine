@@ -48,7 +48,7 @@ final class SimulationClassPrewarm {
 				"CUnitPlacement$RegionCheckerImpl", "CUnitOrders", "CUnitAcquisition",
 				"CUnitAcquisition$AutoAttackTargetFinderEnum", "CUnitAcquisition$AutocastTargetFinderEnum",
 				"util.BooleanAbilityTargetCheckReceiver", "CUnitVisibility", "CUnitVisionStamp", "CUnitUpdate",
-				"abilities.hero.CAbilityHero", "CUnitProduction", "CComputerWorkers",
+				"abilities.hero.CAbilityHero", "CUnitProduction", "CComputerWorkers", "CComputerCasting",
 				"abilities.types.CAbilityType$LevelDataFactory", "abilities.generic.GenericNoIconAbility",
 				"abilities.generic.AbstractGenericNoIconAbility",
 				"abilities.generic.AbstractCAbilityPassiveNoOrders", "abilities.combat.CAbilityInvulnerable",
@@ -169,7 +169,7 @@ final class SimulationClassPrewarm {
 				"timers.CTimerJassStruct", "timers.CTimerDamagePoint", "timers.CTimerFacing",
 				"timers.CTimerFlyHeight", "CUnit$CTimerUnitFade",
 				"abilitybuilder.timer.AltitudeAdjustmentTimer",
-				"abilitybuilder.timer.DelayInstantTransformationTimer", "abilitybuilder.timer.DelayTimerTimer",
+				"abilitybuilder.timer.DelayInstantTransformationTimer", "abilitybuilder.timer.DelayTimerTimer", "abilitybuilder.timer.EndFormTimer",
 				"abilitybuilder.timer.ManaDepletedCheckTimer",
 				"abilitybuilder.timer.TransformationMorphAnimationTimer",
 		};

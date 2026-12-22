@@ -108,4 +108,12 @@ class LauncherBoardTest {
 		assertTrue(places.ownLine);
 		assertInside(window, places, names);
 	}
+
+	@Test
+	void aFactsValueStartsAfterItsWholeLabel() {
+		// "Aufgezeichnet:" at the phone's size, in the narrow column beside the map's picture
+		assertEquals(150, LauncherBoard.factLabelWidth(150, 330), 0.01f);
+		assertEquals(40, LauncherBoard.factLabelWidth(40, 330), 0.01f);
+		assertTrue(LauncherBoard.factLabelWidth(500, 330) < 300);
+	}
 }

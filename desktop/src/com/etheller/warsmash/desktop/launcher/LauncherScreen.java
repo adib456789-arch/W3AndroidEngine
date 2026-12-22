@@ -190,6 +190,8 @@ public final class LauncherScreen implements Screen, InputProcessor {
 	final Gui gui = new Gui();
 	/** The campaign mission's result the Missions page shows instead of the chapters, until Continue or Back. */
 	private GameResult campaignResult;
+	/** The next mission is being started straight after a cinematic: the window stays black instead of showing a page. */
+	private boolean goingOn;
 	/** The result whose coming in is being drawn, and when it began (nanoseconds). */
 	private GameResult resultShown;
 	private long resultSince;
@@ -419,7 +421,13 @@ public final class LauncherScreen implements Screen, InputProcessor {
 		this.saveList = null;
 		this.mapDetails = null;
 		this.dataContent = null;
-		this.catalog.campaigns(found -> this.campaigns = found);
+		this.catalog.campaigns(found -> {
+			this.campaigns = found;
+			if ((found == null) && this.goingOn) {
+				this.goingOn = false;
+				this.campaignResult = null;
+			}
+		});
 		this.catalog.dataContent(found -> this.dataContent = found);
 		this.catalog.maps(found -> this.maps = found);
 		this.catalog.saves(found -> this.saveList = found);
@@ -488,6 +496,15 @@ public final class LauncherScreen implements Screen, InputProcessor {
 		return glue(key, s("glue_" + key.toLowerCase(Locale.ROOT)));
 	}
 
+	/** A label and its value: the label in gold on the left, the value beside it on the right. */
+	private void fact(final String[] fact, final float x, final float y, final float w, final float h, final float size,
+			final int colour) {
+		final float labelW = LauncherBoard.factLabelWidth(this.gui.width(fact[0], size) + 2, w);
+		final float valueX = labelW + (size * LauncherBoard.FACT_GAP);
+		this.gui.text(fact[0], x, y, labelW, h, size, this.gui.palette.gold, Align.left);
+		this.gui.text(fact[1], x + valueX, y, w - valueX, h, size, colour, Align.right);
+	}
+
 	private int uiPercent() {
 		final int stored = this.preferences.getInt(KEY_UI_SCALE, 0);
 		return stored > 0 ? stored : LauncherBoard.autoScale(Gdx.graphics.getHeight());
@@ -541,6 +558,10 @@ public final class LauncherScreen implements Screen, InputProcessor {
 		if (this.skinChanged) {
 			changeSkin();
 		}
+		if (this.goingOn && goOn()) {
+			Gdx.graphics.setContinuousRendering(true);
+			return;
+		}
 		if (this.renderer != null) {
 			this.renderer.render();
 			Gdx.graphics.setContinuousRendering(true);
@@ -578,6 +599,29 @@ public final class LauncherScreen implements Screen, InputProcessor {
 			this.cursor = new LauncherCursor(this.data);
 		}
 		this.cursor.render(Gdx.input.getX(), Gdx.input.getY());
+	}
+
+	/** Starts the mission after a cinematic; false once a page shows again, as the mission cannot start. */
+	private boolean goOn() {
+		if ((this.page == Page.MISSIONS) && (this.dialog == Dialog.NONE)) {
+			if (this.campaigns == null) {
+				return true;
+			}
+			final GameResult result = this.campaignResult;
+			this.campaignResult = null;
+			final CampaignCatalog.Entry entry = result != null ? chosenCampaign() : null;
+			if (entry != null) {
+				// A cinematic's victory goes on to the next mission with no result between, as the original does.
+				continueAfter(entry, result);
+			}
+			if ((this.launching || this.checkingMap) && (this.dialog == Dialog.NONE)) {
+				return true;
+			}
+		}
+		this.goingOn = false;
+		this.campaignResult = null;
+		updateMusic();
+		return false;
 	}
 
 	/** Looks for a newer release beside the launcher and offers it over the first page that shows. */
@@ -1279,10 +1323,6 @@ public final class LauncherScreen implements Screen, InputProcessor {
 					0, (look != null) && look.hasOwnBackground() && (entry != null) ? entry.getCustomFile() : null);
 		}
 		g.gradient(b.width * 0.4f, 0, b.width * 0.6f, b.height, 0x00000000, 0xC7000000, false);
-		if ((this.page == Page.MISSIONS) && (entry != null) && CampaignResult.goesStraightOn(this.campaignResult)) {
-			// A cinematic's victory goes on to the next mission with no result between, as the original does.
-			continueAfter(entry, this.campaignResult);
-		}
 		if ((this.page == Page.MISSIONS) && (entry != null) && (this.campaignResult != null)) {
 			if (this.art.reforged) {
 				resultPage(entry, this.campaignResult);
@@ -1605,7 +1645,7 @@ public final class LauncherScreen implements Screen, InputProcessor {
 		g.dropdown("difficulty", glueList(LauncherKeys.DIFFICULTIES, 1), selected, dx + inner, my, innerW, menuH,
 				t ? 34 : 26, true, null, choice -> this.preferences.edit()
 						.putString(LauncherKeys.KEY_DIFFICULTY, LauncherKeys.DIFFICULTIES[choice][0]).apply());
-		g.lines(glue("DIFFICULTY_TEXT", ""), dx + inner, my + menuH + (t ? 20 : 12), innerW, descH + 8, descSize,
+		g.lines(glue("DIFFICULTY_TEXT"), dx + inner, my + menuH + (t ? 20 : 12), innerW, descH + 8, descSize,
 				g.palette.text, Align.left);
 	}
 
@@ -2653,10 +2693,7 @@ public final class LauncherScreen implements Screen, InputProcessor {
 							.format(new Date(chosen.saved)) } };
 				for (int i = 0; i < facts.length; i++) {
 					final float fy = py + ph + (t ? 40 : 20) + (i * (t ? 48 : 34));
-					g.text(facts[i][0], ix + pf + 16, fy, infoW / 2, t ? 48 : 34, t ? 30 : 20, g.palette.gold,
-							Align.left);
-					g.text(facts[i][1], ix + (infoW / 2), fy, (infoW / 2) - pf - 16, t ? 48 : 34, t ? 30 : 20,
-							g.palette.text, Align.right);
+					fact(facts[i], ix + pf + 16, fy, infoW - (2 * (pf + 16)), t ? 48 : 34, t ? 30 : 20, g.palette.text);
 				}
 			}
 		}
@@ -2895,10 +2932,9 @@ public final class LauncherScreen implements Screen, InputProcessor {
 			DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(chosen.recorded)) });
 		facts.add(new String[] { s("replay_version"), chosen.version });
 		for (int i = 0; i < facts.size(); i++) {
-			g.text(facts.get(i)[0], factsX, y, factsW / 2, step, size, g.palette.gold, Align.left);
 			final boolean version = i == (facts.size() - 1);
-			g.text(facts.get(i)[1], factsX + (factsW * 0.4f), y, factsW * 0.6f, step, size,
-					version && !playable ? SkinArt.Palette.DANGER_TEXT : g.palette.text, Align.right);
+			fact(facts.get(i), factsX, y, factsW, step, size,
+					version && !playable ? SkinArt.Palette.DANGER_TEXT : g.palette.text);
 			y += step;
 		}
 		if (!playable) {
@@ -3323,6 +3359,7 @@ public final class LauncherScreen implements Screen, InputProcessor {
 								.putInt(LauncherKeys.KEY_TEXTURE_SIZE, GraphicsSettings.TEXTURE_SIZES[choice]).apply(),
 						appliesTip(LauncherOptions.Applies.NEXT_GAME))))
 				.add(rowChoice(oc, engine, LauncherOptions.PARTICLES, true))
+				.add(rowChoice(oc, engine, LauncherOptions.FIRE_QUALITY, true))
 				.add(oc.choice("shadowQuality", s(LauncherOptions.SHADOW_QUALITY.label),
 						texts(LauncherOptions.SHADOW_QUALITY.choices), LauncherOptions.SHADOW_QUALITY.value(engine),
 						choice -> LauncherOptions.SHADOW_QUALITY.set(engine, choice),
@@ -5821,6 +5858,7 @@ public final class LauncherScreen implements Screen, InputProcessor {
 			edit.remove(LauncherKeys.KEY_MISSION);
 		}
 		edit.apply();
+		this.goingOn = CampaignResult.goesStraightOn(returned);
 		readCatalog();
 		startRenderer();
 		updateMusic();
@@ -5859,7 +5897,7 @@ public final class LauncherScreen implements Screen, InputProcessor {
 
 	private void updateMusic() {
 		stopMusic();
-		if ((this.data == null) || this.launching || !this.preferences.getBoolean(LauncherKeys.KEY_MUSIC, true)) {
+		if ((this.data == null) || this.launching || this.goingOn || !this.preferences.getBoolean(LauncherKeys.KEY_MUSIC, true)) {
 			return;
 		}
 		final String path = roc() ? "Sound\\Music\\mp3Music\\MainScreen.mp3"

@@ -70,6 +70,8 @@ final class ArenaShopWindow implements Disposable {
 	private static final int MAX_INTO = 8;
 	private static final int SHOP_COLUMNS = 4;
 	private static final float FRAME_ART_INSET = 3.5f;
+	/** The widest the window of the tablet form gets against the screen's height: what a screen of 16:9 gives it. */
+	private static final float MAX_WIDTH_OF_HEIGHT = 1.21f;
 	/** The attributes the tavern sells heroes of, in Str, Agi, Int order; -1 past the last. */
 	private final int[] groupAttribute = new int[3];
 	private int groups;
@@ -311,11 +313,16 @@ final class ArenaShopWindow implements Disposable {
 		final float dp = layout.dp;
 		if (layout.tablet) {
 			// Between the stick and the round buttons, over the inventory, as the design has it.
+			this.window[1] = Math.max(layout.buffBottom + layout.buffSize + (8 * dp), layout.height - (708 * dp));
 			this.window[0] = Math.min(222 * dp, layout.width * 0.15f);
-			final float right = layout.width - Math.min(308 * dp, layout.width * 0.21f);
+			final float stickRight = this.ui.arenaStickRightPixels(this.window[0], this.window[1]);
+			if (!Float.isNaN(stickRight)) {
+				this.window[0] = Math.max(this.window[0], stickRight + (4 * dp));
+			}
+			final float right = Math.min(layout.width - Math.min(308 * dp, layout.width * 0.21f),
+					this.window[0] + (layout.height * MAX_WIDTH_OF_HEIGHT));
 			this.window[2] = right - this.window[0];
 			final float top = layout.height - (56 * dp);
-			this.window[1] = Math.max(layout.buffBottom + layout.buffSize + (8 * dp), layout.height - (708 * dp));
 			this.window[3] = top - this.window[1];
 		}
 		else {
@@ -1234,8 +1241,20 @@ final class ArenaShopWindow implements Disposable {
 			icon(batch, this.attributeIcons[attribute], this.rect, 1f);
 			this.rect[0] += header + dp(6);
 			this.rect[2] = columnWidth - header - dp(6);
-			textColored(batch, this.hud.tipFont(), this.groupHeaders[g], this.rect, ATTRIBUTE_COLORS[attribute],
-					Align.left);
+			// In a narrow column the count goes first, then the size of the name.
+			final float room = this.hud.worldW(this.rect[2] - dp(4));
+			String title = this.groupHeaders[g];
+			BitmapFont titleFont = this.hud.tipFont();
+			if (textWidth(titleFont, title) > room) {
+				title = attributeName(attribute);
+				if (textWidth(titleFont, title) > room) {
+					titleFont = font;
+					if (textWidth(titleFont, title) > room) {
+						title = cut(titleFont, title, this.rect[2] - dp(4));
+					}
+				}
+			}
+			textColored(batch, titleFont, title, this.rect, ATTRIBUTE_COLORS[attribute], Align.left);
 		}
 		for (int i = 0; i < this.entryCount; i++) {
 			final Entry entry = this.entries[i];
@@ -1346,13 +1365,27 @@ final class ArenaShopWindow implements Disposable {
 			final float lineHeight = dp(this.layout.tablet ? 18 : 17);
 			final int shown = Math.min(this.gives.size(), 8);
 			final int columns = shown > 1 ? 2 : 1;
-			final int rows = (shown + columns - 1) / columns;
-			for (int i = 0; i < shown; i++) {
-				this.rect[0] = left + ((i / rows) * (width / columns));
-				this.rect[1] = y - (((i % rows) + 1) * lineHeight);
-				this.rect[2] = width / columns;
-				this.rect[3] = lineHeight;
-				textColored(batch, font, this.gives.get(i), this.rect, Color.WHITE, Align.left);
+			int rows = (shown + columns - 1) / columns;
+			if ((shown == 1) && (textWidth(font, this.gives.get(0)) > this.hud.worldW(width))) {
+				final List<String> lines = LineBreaks.wrap(ArenaRecipes.plain(this.gives.get(0)),
+						this.hud.worldW(width), line -> textWidth(font, line));
+				rows = lines.size();
+				for (int i = 0; i < rows; i++) {
+					this.rect[0] = left;
+					this.rect[1] = y - ((i + 1) * lineHeight);
+					this.rect[2] = width;
+					this.rect[3] = lineHeight;
+					textColored(batch, font, lines.get(i), this.rect, Color.WHITE, Align.left);
+				}
+			}
+			else {
+				for (int i = 0; i < shown; i++) {
+					this.rect[0] = left + ((i / rows) * (width / columns));
+					this.rect[1] = y - (((i % rows) + 1) * lineHeight);
+					this.rect[2] = width / columns;
+					this.rect[3] = lineHeight;
+					textColored(batch, font, this.gives.get(i), this.rect, Color.WHITE, Align.left);
+				}
 			}
 			y -= (rows * lineHeight) + dp(8);
 		}
@@ -1700,6 +1733,11 @@ final class ArenaShopWindow implements Disposable {
 	}
 
 	private final float[] costRect = new float[4];
+
+	private float textWidth(final BitmapFont font, final String value) {
+		this.glyphs.setText(font, ArenaRecipes.plain(value));
+		return this.glyphs.width;
+	}
 
 	private void textColored(final SpriteBatch batch, final BitmapFont font, final String value, final float[] r,
 			final Color textColor, final int align) {

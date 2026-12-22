@@ -375,6 +375,7 @@ public class CAbilityInventory extends AbstractGenericNoIconAbility {
 				if (ability instanceof SingleOrderAbility) {
 					forwardedOrderId = ((SingleOrderAbility) ability).getBaseOrderId();
 				}
+				caster.endChannelBeforeRecast(game, ability);
 				final CBehavior behavior = ability.begin(game, caster, playerIndex, forwardedOrderId, false, target);
 				useItemCharge(game, caster, slot, ability, behavior);
 				return behavior;
@@ -415,6 +416,7 @@ public class CAbilityInventory extends AbstractGenericNoIconAbility {
 				if (ability instanceof SingleOrderAbility) {
 					forwardedOrderId = ((SingleOrderAbility) ability).getBaseOrderId();
 				}
+				caster.endChannelBeforeRecast(game, ability);
 				final CBehavior behavior = ability.begin(game, caster, playerIndex, forwardedOrderId, false, point);
 				useItemCharge(game, caster, slot, ability, behavior);
 				return behavior;
@@ -438,6 +440,7 @@ public class CAbilityInventory extends AbstractGenericNoIconAbility {
 				if (ability instanceof SingleOrderAbility) {
 					forwardedOrderId = ((SingleOrderAbility) ability).getBaseOrderId();
 				}
+				caster.endChannelBeforeRecast(game, ability);
 				final CBehavior behavior = ability.beginNoTarget(game, caster, playerIndex, forwardedOrderId, false);
 				useItemCharge(game, caster, slot, ability, behavior);
 				return behavior;
@@ -626,8 +629,9 @@ public class CAbilityInventory extends AbstractGenericNoIconAbility {
 			return;
 		}
 		if ((orderId >= OrderIds.itemUseFirst(nineSlots(game))) && (orderId <= OrderIds.itemUseLast(nineSlots(game)))) {
-			if (unit.isUnitType(CUnitTypeJass.POLYMORPHED)) {
-				// Measured on 1.29: a polymorphed or hexed unit keeps its items but cannot use them.
+			if (unit.isUnitType(CUnitTypeJass.POLYMORPHED) || unit.isChannelOrdersLocked()) {
+				// Measured on 1.29: a polymorphed or hexed unit keeps its items but cannot use them, and neither can a
+				// unit whose channel disables its other orders.
 				receiver.disabled();
 			}
 			else if (this.canUseItems) {

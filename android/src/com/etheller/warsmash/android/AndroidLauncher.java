@@ -407,6 +407,10 @@ public class AndroidLauncher extends AndroidApplication {
 		// Cutscenes and replays are watched without touching the screen, which must not go dark under them; the
 		// launcher activity keeps the system's own timeout.
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+		// Outside a text box the game window takes no input method: a key on a physical keyboard then goes straight
+		// to the game, and the system's keyboard has no reason to show itself and bring its bars in.
+		getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+		OnscreenKeyboard.setTextFieldFocusListener(() -> runOnUiThread(this::updateImeTarget));
 		this.game = game;
 		BackCallbacks.register(this, this::goBack);
 		// An unhandled Escape comes back from Android as Back and would close the game; a keyboard's Escape works as
@@ -816,6 +820,8 @@ public class AndroidLauncher extends AndroidApplication {
 	private void watchLoading() {
 		final WarsmashGdxMultiScreenGame current = this.game;
 		noteLoading((current == null) || current.isLoadingMap());
+		// A game screen that went away with a text box focused leaves the state behind; this puts the window right.
+		updateImeTarget();
 		this.loadWatch.postDelayed(this.loadWatcher, 1000);
 	}
 
@@ -964,9 +970,29 @@ public class AndroidLauncher extends AndroidApplication {
 	}
 
 	/**
-	 * A physical keyboard types into the game's text boxes by itself; the on-screen keyboard the touch controls open
-	 * for them would bring the system's navigation bar in for as long as it shows.
+	 * The window takes the input method only while a text box of the game has the focus (the keyboard of a touch
+	 * device, composing text in another script); the on-screen keyboard is asked for once the window can have it.
 	 */
+	private void updateImeTarget() {
+		final boolean wanted = OnscreenKeyboard.isTextFieldFocused();
+		final boolean blocked = (getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) != 0;
+		if (wanted == !blocked) {
+			return;
+		}
+		if (wanted) {
+			getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+			this.barsWatch.postDelayed(() -> {
+				if (OnscreenKeyboard.isTextFieldFocused() && TouchInputRouter.isActive()
+						&& !OnscreenKeyboard.isPhysicalKeyboard() && (Gdx.input != null)) {
+					Gdx.input.setOnscreenKeyboardVisible(true);
+				}
+			}, 150);
+		}
+		else {
+			getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+		}
+	}
+
 	/**
 	 * A keyboard was plugged in or taken away. Without one the system opens its on-screen keyboard for a focused text
 	 * box by itself and no key press would close it again; with one, or with no text box focused, it is closed.
@@ -980,6 +1006,10 @@ public class AndroidLauncher extends AndroidApplication {
 		this.barsWatch.postDelayed(this.hideBars, 400);
 	}
 
+	/**
+	 * A physical keyboard types into the game's text boxes by itself; the on-screen keyboard the touch controls open
+	 * for them would bring the system's navigation bar in for as long as it shows.
+	 */
 	private void noticeKeyboard(final InputDevice device) {
 		if ((device != null) && SystemBars.isPhysicalKeyboard(device) && !OnscreenKeyboard.isPhysicalKeyboard()) {
 			OnscreenKeyboard.setPhysicalKeyboard(true);
@@ -1096,6 +1126,10 @@ public class AndroidLauncher extends AndroidApplication {
 		final int touchAction = event.getActionMasked();
 		if (touchAction == MotionEvent.ACTION_DOWN) {
 			this.ignoreGesture = (SystemClock.uptimeMillis() - this.resumedAtMillis) < RESUME_TOUCH_GUARD_MILLIS;
+			if ((this.audioFocus != null) && this.audioFocus.isLost()) {
+				// Another player took the sound for good, or an interruption ended without giving it back.
+				this.audioFocus.regain();
+			}
 		}
 		if (this.ignoreGesture) {
 			if ((touchAction == MotionEvent.ACTION_UP) || (touchAction == MotionEvent.ACTION_CANCEL)) {

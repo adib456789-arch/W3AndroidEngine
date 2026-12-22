@@ -202,6 +202,7 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.players.vision.CPla
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.timers.CTimer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.enumtypes.CEffectType;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.enumtypes.CFogState;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.util.SimulationRenderComponent;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.util.SimulationRenderComponentLightning;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.util.SimulationRenderComponentLightningMovable;
 import com.etheller.warsmash.viewer5.handlers.w3x.ui.MeleeUI;
@@ -348,6 +349,8 @@ public class War3MapViewer extends AbstractMdxModelViewer implements MdxAssetLoa
 	private final GameDataConstants gameData;
 
 	public Terrain terrain;
+	/** The puffs of mist over the blight in view; null when the data names no puff model. */
+	BlightPuffs blightPuffs;
 	public int renderPathing = 0;
 	public int renderLighting = 1;
 
@@ -1567,6 +1570,9 @@ public class War3MapViewer extends AbstractMdxModelViewer implements MdxAssetLoa
 			final float deltaTime = paused ? 0 : Gdx.graphics.getDeltaTime() * this.replaySpeed;
 			MapViewerVision.updateReplayVision(this);
 			this.terrain.update(deltaTime);
+			if (this.blightPuffs != null) {
+				this.blightPuffs.update(this, deltaTime);
+			}
 			PerfStats.end(PerfStats.Section.TERRAIN_UPDATE);
 
 			final float rawDeltaTime = paused ? 0 : Gdx.graphics.getRawDeltaTime() * this.replaySpeed;
@@ -1602,6 +1608,11 @@ public class War3MapViewer extends AbstractMdxModelViewer implements MdxAssetLoa
 			for (int i = this.fogGhosts.size() - 1; i >= 0; i--) {
 				if (this.fogGhosts.get(i).update(this)) {
 					this.fogGhosts.remove(i);
+				}
+			}
+			for (int i = this.lightnings.size() - 1; i >= 0; i--) {
+				if (this.lightnings.get(i).update(rawDeltaTime)) {
+					this.lightnings.remove(i);
 				}
 			}
 			for (int i = 0, n = this.weatherEffects.size(); i < n; i++) {
@@ -3400,6 +3411,18 @@ public class War3MapViewer extends AbstractMdxModelViewer implements MdxAssetLoa
 		return MapViewerEffects.addSpecialEffectTarget(this, modelName, targetWidget, attachPointNames);
 	}
 
+	/** The buff's art on at most so many of the unit's points, the first ones its art names. */
+	public List<RenderSpellEffect> attachBuffArt(final CUnit unit, final War3ID buff, final int most) {
+		SimThreadGuard.assertGl();
+		return MapViewerEffects.attachBuffArt(this, unit, buff, most);
+	}
+
+	public SimulationRenderComponent loopUnitSound(final CUnit unit, final War3ID alias) {
+		SimThreadGuard.assertGl();
+		return this.mapRenderController == null ? SimulationRenderComponent.DO_NOTHING
+				: this.mapRenderController.loopAbilitySoundEffect(unit, alias);
+	}
+
 	public RenderSpellEffect addSpecialEffect(final String modelName, final float x, final float y, final float yaw) {
 		SimThreadGuard.assertGl();
 		return MapViewerEffects.addScriptSpecialEffect(this, modelName, x, y, yaw);
@@ -3448,6 +3471,15 @@ public class War3MapViewer extends AbstractMdxModelViewer implements MdxAssetLoa
 				corner.setBlight(blighted);
 				this.terrain.blightChanged(cornerPositions[k], cornerPositions[k + 1]);
 			}
+		}
+		this.terrain.updateShownBlight();
+	}
+
+	/** Blight turned the ground of these corners into the blight ground type; shown once the viewer sees the place. */
+	public void blightGroundChanged(final float[] cornerPositions) {
+		SimThreadGuard.assertGl();
+		for (int k = 0; k < cornerPositions.length; k += 2) {
+			this.terrain.blightGroundChanged(cornerPositions[k], cornerPositions[k + 1]);
 		}
 		this.terrain.updateShownBlight();
 	}
@@ -3810,8 +3842,10 @@ public class War3MapViewer extends AbstractMdxModelViewer implements MdxAssetLoa
 				War3MapViewer.this.terrain = new Terrain(this.terrainData, this.terrainPathing, w3iFile,
 						War3MapViewer.this.webGL, War3MapViewer.this.dataSource, War3MapViewer.this.worldEditStrings,
 						War3MapViewer.this, War3MapViewer.this.worldEditData);
+				War3MapViewer.this.blightPuffs = BlightPuffs.fromData(War3MapViewer.this.miscData.get("Blight"));
 				// the grid keeps the pathing array itself; the file object holds nothing else
 				this.terrainPathing = null;
+				War3MapViewer.this.groundSplats = new MapGroundSplats(War3MapViewer.this, War3MapViewer.this.terrain);
 			});
 
 			addStart(0.1, () -> {

@@ -123,6 +123,13 @@ public interface SimulationRenderController {
 	/** The blight of these terrain corners (x, y pairs, world coordinates) changed; the simulation has applied it. */
 	void blightChanged(float[] cornerPositions, boolean blighted);
 
+	/**
+	 * Blight turned the ground of these terrain corners (x, y pairs, world coordinates) into the blight ground type; the
+	 * simulation has applied it.
+	 */
+	default void blightGroundChanged(final float[] cornerPositions) {
+	}
+
 	void unitUpdatedType(CUnit unit, War3ID typeId, boolean updatePortrait);
 
 	void changeUnitColor(CUnit unit, int playerIndex);

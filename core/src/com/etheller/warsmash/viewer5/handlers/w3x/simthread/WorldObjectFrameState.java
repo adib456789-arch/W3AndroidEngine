@@ -39,6 +39,25 @@ public final class WorldObjectFrameState {
 		count = 0;
 	}
 
+	/** Empties the state and lets its arrays go. */
+	void trim() {
+		count = 0;
+		if (handle.length > 0) {
+			handle = new int[0];
+			serial = new int[0];
+			x = new float[0];
+			y = new float[0];
+			z = new float[0];
+			speed = new float[0];
+			target = new int[0];
+			targetSerial = new int[0];
+			life = new float[0];
+			targetX = new float[0];
+			targetY = new float[0];
+			flags = new int[0];
+		}
+	}
+
 	/** Row of the handle, or -1; rows are sorted by handle. */
 	public int indexOf(final int objectHandle) {
 		final int index = Arrays.binarySearch(handle, 0, count, objectHandle);

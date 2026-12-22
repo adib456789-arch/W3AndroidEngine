@@ -13,6 +13,7 @@ import com.badlogic.gdx.math.Rectangle;
 import com.etheller.warsmash.parsers.w3x.wpm.War3MapWpm;
 import com.etheller.warsmash.util.ArgbImage;
 import com.etheller.warsmash.viewer5.handlers.w3x.save.SavedAddedFields;
+import com.etheller.warsmash.viewer5.handlers.w3x.simthread.SimThreadGuard;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CUnit;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CWorldCollision;
@@ -224,7 +225,9 @@ public class PathingGrid implements SavedAddedFields {
 	}
 
 	private void refreshOverlay() {
-		if (!this.overlayStale) {
+		// The render thread asks beside a running step (where a unit swims): it reads the overlay as it is. Laid down from
+		// there, the simulation would miss the change, and the instances change under the walk through them.
+		if (!this.overlayStale || SimThreadGuard.readsBesideSimulation()) {
 			return;
 		}
 		this.overlayStale = false;

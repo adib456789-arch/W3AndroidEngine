@@ -29,6 +29,8 @@ StringList {
     SMASH_FRAME_RATE_LIMIT_ESES     "Límite de FPS:",
     SMASH_SHADOW_QUALITY            "Shadow Quality:",
     SMASH_SHADOW_QUALITY_ESES       "Calidad de sombras:",
+    SMASH_FIRE_QUALITY              "Fire Quality:",
+    SMASH_FIRE_QUALITY_ESES         "Calidad del fuego:",
     SMASH_BRIGHTNESS                "Brightness:",
     SMASH_BRIGHTNESS_ESES           "Brillo:",
     SMASH_NO_LIMIT                  "No limit",

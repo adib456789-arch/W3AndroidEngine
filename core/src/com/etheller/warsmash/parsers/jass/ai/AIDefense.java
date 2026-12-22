@@ -18,6 +18,7 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.targeting
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.targeting.AbilityTarget;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.inventory.CAbilityInventory;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.CBehaviorAttack;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.CBehaviorCategory;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.inventory.CBehaviorGetItem;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.orders.OrderIds;
 
@@ -29,6 +30,8 @@ final class AIDefense {
 	private static final float GUARD_RETURN_DISTANCE = 100f;
 	private static final float HOME_ITEM_RANGE = 1000f;
 	private static final float PATH_ITEM_RANGE = 400f;
+	private static final float TELEPORT_HOME_DISTANCE = 5000f;
+	private static final float TELEPORT_HOME_LIFE = 0.7f;
 
 	private AIDefense() {
 	}
@@ -274,6 +277,44 @@ final class AIDefense {
 		return unit.getUnitType().getMovementType() != MovementType.FOOT;
 	}
 
+	/**
+	 * A hero of the attack group that another player's attack on the town finds far from home, and who is not badly
+	 * hurt, returns with Mass Teleport or a Scroll of Town Portal and brings the group along.
+	 */
+	private static void teleportHeroHome(final AIController ai) {
+		if (ai.simulation.isNeutralPlayer(ai.threat.getPlayerIndex())) {
+			return;
+		}
+		CUnit hall = null;
+		for (final AITown town : ai.towns) {
+			if ((town.getHall() != null) && !town.getHall().isDead()
+					&& ((hall == null) || (ai.threat.distance(town.getHall()) < ai.threat.distance(hall)))) {
+				hall = town.getHall();
+			}
+		}
+		if (hall == null) {
+			return;
+		}
+		for (final CUnit unit : ai.attackCaptain.getMembers()) {
+			if (unit.getHeroData() == null) {
+				continue;
+			}
+			if (isTeleporting(unit)) {
+				return;
+			}
+			if ((unit.distance(hall) > TELEPORT_HOME_DISTANCE)
+					&& (unit.getLife() >= (unit.getMaximumLife() * TELEPORT_HOME_LIFE))
+					&& ai.simulation.teleportHome(unit, hall)) {
+				return;
+			}
+		}
+	}
+
+	private static boolean isTeleporting(final CUnit unit) {
+		return (unit.getHeroData() != null) && (unit.getCurrentBehavior() != null)
+				&& (unit.getCurrentBehavior().getBehaviorCategory() == CBehaviorCategory.SPELL);
+	}
+
 	static void updateDefense(final AIController ai) {
 		ai.threat = findThreat(ai);
 		final boolean attackIdle = !ai.attackCaptain.hasGoal() && !ai.attackCaptain.isRetreating();
@@ -295,8 +336,9 @@ final class AIDefense {
 				}
 			}
 			if (attackIdle) {
+				teleportHeroHome(ai);
 				for (final CUnit unit : ai.attackCaptain.getMembers()) {
-					if (!(unit.getCurrentBehavior() instanceof CBehaviorAttack)) {
+					if (!isTeleporting(unit) && !(unit.getCurrentBehavior() instanceof CBehaviorAttack)) {
 						unit.order(ai.simulation, OrderIds.attack, target);
 					}
 				}

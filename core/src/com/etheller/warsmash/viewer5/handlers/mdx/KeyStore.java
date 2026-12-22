@@ -23,7 +23,7 @@ final class KeyStore {
 	private final ArrayList<OffHeapBlock> blocks = new ArrayList<>(1);
 	private int used;
 	// The arrays copied back onto the heap for the timelines that are played, by offset (see heapInts).
-	private HashMap<Integer, Object> heapCopies;
+	private HashMap<Long, Object> heapCopies;
 
 	/** The offset of a copy of the array. */
 	synchronized int put(final int[] array) {
@@ -60,7 +60,8 @@ final class KeyStore {
 	 * call each on Android; only the keys of the models that are played come back, the others stay out of the heap.
 	 */
 	synchronized int[] heapInts(final int offset, final int count) {
-		final Object copied = heapCopies().get(offset);
+		final Long key = copyKey(offset, count);
+		final Object copied = heapCopies().get(key);
 		if (copied instanceof int[]) {
 			return (int[]) copied;
 		}
@@ -68,13 +69,14 @@ final class KeyStore {
 		for (int i = 0; i < count; i++) {
 			array[i] = this.buffer.getInt(offset + (i << 2));
 		}
-		this.heapCopies.put(offset, array);
+		this.heapCopies.put(key, array);
 		return array;
 	}
 
 	/** A heap copy of count floats at the offset, as {@link #heapInts}. */
 	synchronized float[] heapFloats(final int offset, final int count) {
-		final Object copied = heapCopies().get(offset);
+		final Long key = copyKey(offset, count);
+		final Object copied = heapCopies().get(key);
 		if (copied instanceof float[]) {
 			return (float[]) copied;
 		}
@@ -82,11 +84,16 @@ final class KeyStore {
 		for (int i = 0; i < count; i++) {
 			array[i] = this.buffer.getFloat(offset + (i << 2));
 		}
-		this.heapCopies.put(offset, array);
+		this.heapCopies.put(key, array);
 		return array;
 	}
 
-	private HashMap<Integer, Object> heapCopies() {
+	// Runs of sequences that share a first key can differ in length.
+	private static Long copyKey(final int offset, final int count) {
+		return (((long) offset) << 32) | count;
+	}
+
+	private HashMap<Long, Object> heapCopies() {
 		if (this.heapCopies == null) {
 			this.heapCopies = new HashMap<>();
 		}

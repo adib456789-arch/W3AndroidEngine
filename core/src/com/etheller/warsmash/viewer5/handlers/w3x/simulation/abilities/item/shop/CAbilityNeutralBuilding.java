@@ -39,8 +39,14 @@ public class CAbilityNeutralBuilding extends AbstractGenericAliasedAbility {
 		public boolean call(final CUnit enumUnit) {
 			final int playerIndex = enumUnit.getPlayerIndex();
 			if (playerIndex < this.maxMapPlayers) {
-				if (CAbilityNeutralBuilding.this.selectedPlayerUnit[playerIndex] == null) {
+				final CUnit selected = CAbilityNeutralBuilding.this.selectedPlayerUnit[playerIndex];
+				// Measured on 1.29: a unit that can carry items is picked before units that cannot (a hero beside a
+				// building or a worker), whoever is nearer.
+				if ((selected == null) || (!canCarryItems(this.game, selected) && canCarryItems(this.game, enumUnit))) {
 					if (canSelectUnit(this.game, this.unit, enumUnit)) {
+						if (selected != null) {
+							unselectUnit(playerIndex);
+						}
 						selectUnit(this.game, enumUnit, playerIndex);
 						this.updated = true;
 					}
@@ -110,6 +116,9 @@ public class CAbilityNeutralBuilding extends AbstractGenericAliasedAbility {
 				final CUnit selectedUnit = this.selectedPlayerUnit[i];
 				if (!canSelectUnit(game, unit, selectedUnit)) {
 					unselectUnit(i);
+					searchUnits = true;
+				}
+				else if (!canCarryItems(game, selectedUnit)) {
 					searchUnits = true;
 				}
 			}

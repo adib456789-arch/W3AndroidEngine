@@ -4,9 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Script ground type changes (SetTerrainType). A change sets the ground type and variation of the terrain corners in
- * a brush around a point; pathing and heights stay as the map has them. The corners changed are kept, so a loaded game
- * can put them back on the map's own ground.
+ * Ground type changes: a script's (SetTerrainType), which sets the ground type and variation of the terrain corners in
+ * a brush around a point, and blight's, which turns each corner it comes to into the blight ground type. Pathing and
+ * heights stay as the map has them. The corners changed are kept, so a loaded game can put them back on the map's own
+ * ground.
  */
 public final class CTerrainTypeChanges {
 	public static final int SHAPE_ROUND = 0;
@@ -43,6 +44,26 @@ public final class CTerrainTypeChanges {
 		}
 		apply(simulation, brush);
 		this.changed.addAll(brush);
+	}
+
+	/**
+	 * Blight came to the terrain corner at the point: the game's ground there takes the blight ground type. The drawn
+	 * terrain changes it itself once the viewer sees the place; the change is kept so a loaded game has it too. True
+	 * when the corner's type changed.
+	 */
+	public boolean blight(final CSimulation simulation, final float cornerX, final float cornerY) {
+		final CTerrainData terrain = simulation.getTerrainData();
+		if (terrain == null) {
+			return false;
+		}
+		final int column = terrain.nearestColumn(cornerX);
+		final int row = terrain.nearestRow(cornerY);
+		if (!terrain.setBlightGround(column, row)) {
+			return false;
+		}
+		this.changed.add(new Corner(column, row, terrain.getBlightGroundTile(),
+				terrain.getTerrainVariation(cornerX, cornerY)));
+		return true;
 	}
 
 	private int randomVariation() {

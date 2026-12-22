@@ -345,8 +345,7 @@ final class CUnitDamage {
 		}
 		if (self.isDead()) {
 			if (!wasDead) {
-				// A hero killed by artillery keeps its body, so it can still be revived.
-				if (flags.isExplode() && !self.unitType.isHero()) {
+				if (flags.isExplode()) {
 					self.setExplodesOnDeath(true);
 				}
 				CUnitDeath.kill(self, simulation, source);
@@ -378,6 +377,8 @@ final class CUnitDamage {
 				source.aggro.lastCombatTick = self.aggro.lastCombatTick;
 			}
 			CUnitAggro.callForHelp(self, simulation, source);
+			simulation.getComputerCasting().onHit(self, simulation, source, (flags != null) && flags.isAttack(),
+					trueDamage);
 		}
 		return trueDamage;
 	}

@@ -345,6 +345,9 @@ public final class SimFrameWriter implements CSimulation.StepEndListener {
 		if (unit.isHero() && !unit.isIllusion() && (unit.getHeroData() != null)) {
 			flags |= UnitFrameState.HERO_BAR;
 		}
+		if (unit.isPaused()) {
+			flags |= UnitFrameState.PAUSED;
+		}
 		if (unit.isHideHeroMinimap()) {
 			flags |= UnitFrameState.HIDE_HERO_MINIMAP;
 		}
@@ -466,7 +469,7 @@ public final class SimFrameWriter implements CSimulation.StepEndListener {
 		}
 		state.constructRatio[row] = constructRatio;
 		state.decayTime[row] = boneCorpse ? unit.getEndingDecayTime(game)
-				: (corpse ? game.getGameplayConstants().getDecayTime() : 0f);
+				: (corpse ? unit.getFleshDecayTime(game) : 0f);
 		state.landmark[row] = (byte) landmarkKind(unit);
 		state.relation[row] = (byte) (local == null ? 0
 				: AllyColorFilter.relation(game, this.localPlayerIndex, state.teamPlayer[row]));

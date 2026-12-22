@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.etheller.warsmash.datasources.GameLanguage;
 import com.etheller.warsmash.units.DataTable;
@@ -70,6 +71,75 @@ class LauncherLanguageTest {
 		// A campaign's text has no launcher translation; it stays the data's.
 		assertEquals("Kapitel", GlueText.shown("CAMP_CHAPTER", "Kapitel", "CAMP_CHAPTER"));
 		assertEquals("Назад", GlueText.shown("BACK", null, "Назад"));
+	}
+
+	private static DataTable folderData(final File folder) {
+		final DataTable ini = new DataTable(null);
+		final Element sources = new Element("DataSources", ini);
+		sources.setField("Count", "1");
+		sources.setField("Type00", "Folder");
+		sources.setField("Path00", "\"" + folder.getAbsolutePath() + "\"");
+		ini.put("DataSources", sources);
+		return ini;
+	}
+
+	/** "OK" is written like its key, which is no sign of a text the launcher does not have. */
+	@Test
+	void aTextWrittenLikeItsKeyIsTheLaunchersOwn() {
+		final DataTable ini = new DataTable(null);
+		GameLanguage.apply(ini, "esES");
+		LauncherLanguage.useData(ini);
+		assertEquals("OK", GlueText.shown("OK", "Aceptar", "OK"));
+		assertEquals("Texto", GlueText.shown("NOT_OURS", "Texto", "NOT_OURS"));
+	}
+
+	@Test
+	void extractedDataSpeaksTheLanguageItWasPackedIn(@TempDir final File folder) throws IOException {
+		Files.write(new File(folder, "w3-datapacker.txt").toPath(),
+				"tool=packer\nlocale=esES\n".getBytes(StandardCharsets.UTF_8));
+		LauncherLanguage.useData(folderData(folder));
+		assertFalse(LauncherLanguage.dataSpeaksLauncherLanguage());
+		assertEquals("Options", GlueText.shown("KEY_OPTIONS", "|cffffffffO|rpciones", "Options"));
+		assertEquals("Level", GlueText.shown("LEVEL", "Nivel", "Level"));
+		assertEquals("Capítulo", GlueText.shown("CAMP_CHAPTER", "Capítulo", "CAMP_CHAPTER"));
+		assertEquals("Capítulo", GlueText.shown("CAMP_HUMAN_HEADER", "Capítulo", "Human"));
+		LauncherLanguage.use("esES");
+		assertTrue(LauncherLanguage.dataSpeaksLauncherLanguage());
+		assertEquals("|cffffffffO|rpciones", GlueText.shown("KEY_OPTIONS", "|cffffffffO|rpciones", "Opciones"));
+	}
+
+	@Test
+	void dataThatDoesNotSayItsLanguageIsNotTakenForEnglish(@TempDir final File folder) {
+		LauncherLanguage.useData(folderData(folder));
+		assertEquals("Back", GlueText.shown("BACK", "Atrás", "Back"));
+		// The same words keep the colour of their shortcut.
+		assertEquals("|cffffffffO|rptions", GlueText.shown("KEY_OPTIONS", "|cffffffffO|rptions", "Options"));
+	}
+
+	/** Every glue string a launcher page asks for without words of its own beside it. */
+	@Test
+	void everyStringAPageAsksForHasTheLaunchersOwnWords() throws IOException {
+		final Pattern asked = Pattern.compile("\\bglue(?:Label)?\\(\\s*\"([A-Z][A-Z_0-9]*)\"\\s*(?:\\)|,\\s*\"\"\\s*\\))");
+		final Map<String, String> own = read(new File("../android/res/values/strings.xml"));
+		final List<String> without = new ArrayList<>();
+		for (final String folder : new String[] { "../android/src/com/etheller/warsmash/android",
+				"../desktop/src/com/etheller/warsmash/desktop/launcher" }) {
+			for (final File file : new File(folder).listFiles()) {
+				if (!file.isFile()) {
+					continue;
+				}
+				final Matcher matcher = asked
+						.matcher(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+				while (matcher.find()) {
+					final String key = matcher.group(1);
+					if (!own.containsKey("glue_" + key.toLowerCase(Locale.ROOT)) && !without.contains(key)) {
+						without.add(key);
+					}
+				}
+			}
+		}
+		assertEquals(new ArrayList<>(), without);
+		assertTrue(own.containsKey("glue_unranked"));
 	}
 
 	@Test

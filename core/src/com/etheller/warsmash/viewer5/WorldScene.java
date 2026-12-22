@@ -179,6 +179,16 @@ public class WorldScene extends Scene {
 				|| (instance.hiddenInMask && !this.fogFilter.isExplored(instance.worldLocation.x, instance.worldLocation.y));
 	}
 
+	/** Whether the instance hangs on a node its model does not show at the moment. */
+	private static boolean isOnHiddenNode(final ModelInstance instance) {
+		for (GenericNode node = instance.parent; node != null; node = node.parent) {
+			if (!node.visible) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public interface FogFilter {
 		boolean isVisible(float x, float y);
 
@@ -201,6 +211,13 @@ public class WorldScene extends Scene {
 		@Override
 		public void call(final ModelInstance instance) {
 //			final ModelInstance instance = cell.instances.get(i);
+			if ((instance.parent != null) && (instance.cullFrame < frame)) {
+				// The carrier goes first, or this one would be drawn where the carrier was a frame ago.
+				final ModelInstance carrier = instance.getCarrier();
+				if ((carrier != null) && (carrier.cullFrame < frame)) {
+					call(carrier);
+				}
+			}
 			if (instance.isWaiting()) {
 				// a child (an effect on a unit's attachment point) whose model is not built yet, or not loaded for it
 				if (!instance.lazyLoad || !instance.rendered || !instance.isVisible(camera)) {
@@ -228,7 +245,7 @@ public class WorldScene extends Scene {
 					}
 				}
 				// Still updated, so that an effect hidden in the fog plays out and ends as it would in sight.
-				if (isHiddenFromViewer(instance)) {
+				if (isHiddenFromViewer(instance) || isOnHiddenNode(instance)) {
 					return;
 				}
 

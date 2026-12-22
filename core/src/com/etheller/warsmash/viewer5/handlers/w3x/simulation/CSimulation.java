@@ -187,6 +187,7 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 	private final CGameplayConstants gameplayConstants;
 	private final Random seededRandom;
 	private final CHarmfulAreas harmfulAreas = new CHarmfulAreas();
+	private final CComputerCasting computerCasting = new CComputerCasting();
 	/**
 	 * Measured on 1.29: attack damage dice and the first swing's wait come from a random stream of their own, which
 	 * SetRandomSeed sets as well, so the script's GetRandomInt calls and critters' wandering do not change them. Null
@@ -277,6 +278,7 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 	/** The expiry time of the exact timer whose callback runs now; NaN outside of one. */
 	@SavedDefault("NaN")
 	private double timerFiringExactTime = Double.NaN;
+	private static final double STEP_REST_ROUNDING = 1e-3;
 	/** Counts timer starts; orders timers due at the same time. */
 	private long timerStarts;
 
@@ -960,8 +962,20 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 		}
 	}
 
-	public CUnit createUnitSimple(final War3ID typeId, final int playerIndex, float x, float y,
+	/** A unit a spell or an item calls, or a script restores from a game cache; it plays its birth. */
+	public CUnit createUnitSimple(final War3ID typeId, final int playerIndex, final float x, final float y,
 			final float facing) {
+		return createUnitSimple(typeId, playerIndex, x, y, facing, true);
+	}
+
+	/** Measured on 1.29: a unit a script creates stands at once, without the birth of its model. */
+	public CUnit createUnitByScript(final War3ID typeId, final int playerIndex, final float x, final float y,
+			final float facing) {
+		return createUnitSimple(typeId, playerIndex, x, y, facing, false);
+	}
+
+	private CUnit createUnitSimple(final War3ID typeId, final int playerIndex, float x, float y,
+			final float facing, final boolean playBirth) {
 		final CUnitType unitType = this.unitData.getUnitType(typeId);
 		boolean keepPlace = false;
 		if ((unitType != null) && (unitType.getBuildingPathingPixelMap() != null)
@@ -1021,9 +1035,15 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 				newUnit.setGuardPosition(newUnit.getX(), newUnit.getY());
 			}
 			if (!newUnit.isBuilding()) {
-				newUnit.getUnitAnimationListener().playAnimation(false, PrimaryTag.BIRTH, SequenceUtils.EMPTY, 1.0f,
-						true);
-				newUnit.getUnitAnimationListener().queueAnimation(PrimaryTag.STAND, SequenceUtils.EMPTY, true);
+				if (playBirth) {
+					newUnit.getUnitAnimationListener().playAnimation(false, PrimaryTag.BIRTH, SequenceUtils.EMPTY, 1.0f,
+							true);
+					newUnit.getUnitAnimationListener().queueAnimation(PrimaryTag.STAND, SequenceUtils.EMPTY, true);
+				}
+				else {
+					newUnit.getUnitAnimationListener().playAnimation(false, PrimaryTag.STAND, SequenceUtils.EMPTY, 1.0f,
+							true);
+				}
 			}
 		}
 		return newUnit;
@@ -1066,19 +1086,30 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 	}
 
 	/**
-	 * Makes a corpse without a death: no death events, bounty or experience. Measured on 1.29 (CreateCorpse, the
-	 * Graveyard's Create Corpse): it lies where it is asked, as corpses do not stand in the way, and enters the regions
-	 * there like a created unit.
-	 *
-	 * @param flesh   starts at the flesh decay, else at the bone decay
-	 * @param lasting never decays
+	 * Makes a corpse without a death: no death events, bounty or experience. Measured on 1.29 (CreateCorpse): it lies
+	 * where it is asked, as corpses do not stand in the way, starts at the flesh decay and enters the regions there like
+	 * a created unit.
 	 */
 	public CUnit createCorpse(final War3ID typeId, final int playerIndex, final float x, final float y,
-			final float facing, final boolean flesh, final boolean lasting) {
+			final float facing) {
 		final CUnit corpse = createUnit(typeId, playerIndex, x, y, facing);
 		if (corpse != null) {
-			corpse.becomeCorpse(this, flesh, lasting);
+			corpse.becomeCorpse(this, true, false);
 			placeCreatedUnit(corpse, x, y, true);
+		}
+		return corpse;
+	}
+
+	/**
+	 * Makes a Graveyard's corpse. Measured on 1.29: it belongs to Neutral Passive, always faces the same way and does not
+	 * decay while its Graveyard keeps it. Where the living unit could not stand it lies on the next free place.
+	 */
+	public CUnit createLastingCorpse(final War3ID typeId, final float x, final float y) {
+		final CUnit corpse = createUnit(typeId, getNeutralPassivePlayerIndex(), x, y, 0f);
+		if (corpse != null) {
+			final float[] place = corpse.findFreePoint(x, y, this);
+			corpse.becomeCorpse(this, true, true);
+			placeCreatedUnit(corpse, place[0], place[1], true);
 		}
 		return corpse;
 	}
@@ -1144,6 +1175,7 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 
 	protected void onAbilityAddedToUnit(final CUnit unit, final CAbility ability) {
 		this.handleIdToAbility.put(ability.getHandleId(), ability);
+		unit.showItemAbilityArt(this, ability);
 		if (ability instanceof ChannelAbility) {
 			this.channelOrderTakesPoint.putIfAbsent(((ChannelAbility) ability).getChannelSpell().getBaseOrderId(),
 					(ability instanceof CAbilityChannelPointTarget)
@@ -1163,6 +1195,7 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 
 	protected void onAbilityRemovedFromUnit(final CUnit unit, final CAbility ability) {
 		this.handleIdToAbility.remove(ability.getHandleId());
+		unit.hideItemAbilityArt(ability);
 	}
 
 	public CAttackProjectile createProjectile(final CUnit source, final float launchX, final float launchY,
@@ -1698,6 +1731,7 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 				aiScript.update();
 			}
 		}
+		this.computerCasting.update(this);
 
 		PerfStats.stepEnd(PerfStats.Step.AI);
 		this.runningPostUpdateCallbacks.clear();
@@ -1706,6 +1740,8 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 		for (final Runnable runnable : this.runningPostUpdateCallbacks) {
 			runnable.run();
 		}
+		// Callbacks that already ran would otherwise stay until the next step, and in a save made between the two.
+		this.runningPostUpdateCallbacks.clear();
 		PerfStats.stepEnd(PerfStats.Step.POST);
 		expireScriptTextTags();
 		this.handleIdAllocator.endStep();
@@ -2016,6 +2052,17 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 		return this.randomTypes;
 	}
 
+	/** The part of the last step (0 to 1) that lies after the expiry of the timer whose callback runs; 0 outside of one. */
+	public float getStepRest() {
+		final double time = this.timerFiringExactTime;
+		if (Double.isNaN(time)) {
+			return 0;
+		}
+		final double rest = this.gameTurnTick - (time / WarsmashConstants.SIMULATION_STEP_TIME);
+		// a timer that expires with the step itself is only a rounding away from it
+		return rest < STEP_REST_ROUNDING ? 0 : (float) Math.min(1, rest);
+	}
+
 	public double getTimerFiringExactTime() {
 		return this.timerFiringExactTime;
 	}
@@ -2144,6 +2191,47 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 	private static boolean isMeleeAiPlayer(final CPlayer player) {
 		final JassAIEnvironment aiScript = player.getAiScript();
 		return (aiScript != null) && !aiScript.getController().isCampaign();
+	}
+
+	/**
+	 * Whether the spells of the player's units come from the creep rules: Neutral Hostile, and the heroes of a
+	 * campaign AI player.
+	 */
+	public boolean castsCreepSpells(final int playerIndex) {
+		if (isNeutralAggressive(playerIndex)) {
+			return true;
+		}
+		final CPlayer player = getPlayer(playerIndex);
+		return (player != null) && (player.getController() == CMapControl.COMPUTER) && (player.getAiScript() != null)
+				&& player.getAiScript().getController().isCampaign();
+	}
+
+	/**
+	 * Measured on 1.29: the units of a computer player that runs a melee AI script, or no script at all, use their
+	 * spells by the same rules (answers to hits, the player's queue of target spells).
+	 */
+	boolean usesComputerCasting(final int playerIndex) {
+		final CPlayer player = getPlayer(playerIndex);
+		return (player != null) && (player.getController() == CMapControl.COMPUTER)
+				&& ((player.getAiScript() == null) || !player.getAiScript().getController().isCampaign());
+	}
+
+	CComputerCasting getComputerCasting() {
+		return this.computerCasting;
+	}
+
+	/** The computer player has ordered the unit to attack the target, which is an occasion for its spells too. */
+	public void onSentAgainst(final CUnit unit, final CUnit target) {
+		this.computerCasting.onSent(this, unit, target);
+	}
+
+	/**
+	 * Sends a computer player's hero home with Mass Teleport or a Scroll of Town Portal.
+	 *
+	 * @return true when he is on his way
+	 */
+	public boolean teleportHome(final CUnit hero, final CUnit hall) {
+		return this.computerCasting.teleportHome(this, hero, hall);
 	}
 
 	public CHarmfulAreas getHarmfulAreas() {
@@ -2352,6 +2440,9 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 	}
 
 	public void unitRepositioned(final CUnit cUnit) {
+		if (cUnit.getMoveBehavior() != null) {
+			cUnit.getMoveBehavior().onPlacedElsewhere();
+		}
 		this.simulationRenderController.unitRepositioned(cUnit);
 	}
 
@@ -3373,26 +3464,45 @@ public class CSimulation implements CPlayerAPI, CSightWorld, HandleIdSource, Sav
 		if (this.queuedRequirementUpdates.containsKey(key)) {
 			return;
 		}
-		final Runnable update = new Runnable() {
-			@Override
-			public void run() {
-				CSimulation.this.queuedRequirementUpdates.remove(key);
-				for (final CUnit unit : getUnits()) {
-					if (unit.getPlayerIndex() == player.getId()) {
-						unit.checkDisabledAbilities(CSimulation.this, disable);
-					}
-				}
-				// A unit made this tick (a trained unit that unlocks its own requirement, such as the first
-				// Hippogryph for Pick up Archer) only joins the unit list on the next update.
-				for (final CUnit unit : CSimulation.this.newUnits) {
-					if (unit.getPlayerIndex() == player.getId()) {
-						unit.checkDisabledAbilities(CSimulation.this, disable);
-					}
-				}
-			}
-		};
+		final Runnable update = new RequirementUpdate(this, key, player, disable);
 		this.queuedRequirementUpdates.put(key, update);
 		this.postUpdateCallbacks.add(update);
+	}
+
+	/**
+	 * Named, as an anonymous class here would be called CSimulation$2, the name under which saved games of older
+	 * engines keep the time of day event.
+	 */
+	private static final class RequirementUpdate implements Runnable {
+		private final CSimulation simulation;
+		private final Integer key;
+		private final CPlayer player;
+		private final boolean disable;
+
+		private RequirementUpdate(final CSimulation simulation, final Integer key, final CPlayer player,
+				final boolean disable) {
+			this.simulation = simulation;
+			this.key = key;
+			this.player = player;
+			this.disable = disable;
+		}
+
+		@Override
+		public void run() {
+			this.simulation.queuedRequirementUpdates.remove(this.key);
+			for (final CUnit unit : this.simulation.getUnits()) {
+				if (unit.getPlayerIndex() == this.player.getId()) {
+					unit.checkDisabledAbilities(this.simulation, this.disable);
+				}
+			}
+			// A unit made this tick (a trained unit that unlocks its own requirement, such as the first
+			// Hippogryph for Pick up Archer) only joins the unit list on the next update.
+			for (final CUnit unit : this.simulation.newUnits) {
+				if (unit.getPlayerIndex() == this.player.getId()) {
+					unit.checkDisabledAbilities(this.simulation, this.disable);
+				}
+			}
+		}
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package com.etheller.warsmash.viewer5.handlers.w3x.simulation.timers;
 
 import com.etheller.warsmash.util.WarsmashConstants;
+import com.etheller.warsmash.viewer5.handlers.w3x.save.SavedTransient;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation;
 
 /**
@@ -19,6 +20,12 @@ public final class CExactExpiry {
 	private CTimer pendingTimer;
 	/** The start order of the effect, taken when it began: it comes before a script timer started after it. */
 	private long startSequence;
+	/**
+	 * Given again by every check, never kept by the timer: a lambda is not saved, and after a load the first check
+	 * of the step gives it back before the timer fires. Without a check in that step the end is left to the next one.
+	 */
+	@SavedTransient
+	private Action action;
 
 	/** Ends after the given length from now, counted like a game-time timer started now. */
 	public void start(final CSimulation simulation, final double length) {
@@ -54,6 +61,7 @@ public final class CExactExpiry {
 	 * coming step is handed to the action at its time.
 	 */
 	public boolean check(final CSimulation simulation, final Action action) {
+		this.action = action;
 		final double now = CTimer.currentTime(simulation);
 		if (now >= (this.expireTime - TIME_EPSILON)) {
 			cancel(simulation);
@@ -71,7 +79,10 @@ public final class CExactExpiry {
 				public void onFire(final CSimulation simulation) {
 					if (CExactExpiry.this.pendingTimer == this) {
 						CExactExpiry.this.pendingTimer = null;
-						action.expire(simulation);
+						final Action pending = CExactExpiry.this.action;
+						if (pending != null) {
+							pending.expire(simulation);
+						}
 					}
 				}
 			};

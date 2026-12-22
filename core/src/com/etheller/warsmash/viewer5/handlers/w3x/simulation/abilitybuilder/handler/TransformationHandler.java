@@ -1,5 +1,6 @@
 package com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.handler;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -215,6 +216,16 @@ public class TransformationHandler {
 		}
 		if (permanent) {
 			unit.remove(game, ability);
+		}
+	}
+
+	/** Takes away the buff of the ability's timed form from a unit that is back in its own form already. */
+	public static void dropTimedForm(final CSimulation game, final CUnit unit, final AbilityBuilderAbility form) {
+		for (final CAbility ability : new ArrayList<>(unit.getAbilities())) {
+			if ((ability instanceof ABTimedTransformationBuff) && ((ABTimedTransformationBuff) ability).isFormOf(form)) {
+				((ABTimedTransformationBuff) ability).releaseForm();
+				unit.remove(game, (ABTimedTransformationBuff) ability);
+			}
 		}
 	}
 

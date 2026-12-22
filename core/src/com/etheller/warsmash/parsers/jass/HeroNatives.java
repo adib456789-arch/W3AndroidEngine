@@ -31,7 +31,7 @@ final class HeroNatives extends CommonNatives {
 					final boolean showEyeCandy = arguments.get(2).visit(BooleanJassValueVisitor.getInstance());
 					final CAbilityHero heroData = scriptHeroData(whichUnit);
 					if (heroData != null) {
-						heroData.addXp(this.simulation, whichUnit, xp, showEyeCandy);
+						heroData.addXpUnscaled(this.simulation, whichUnit, xp, showEyeCandy);
 					}
 					return null;
 				});

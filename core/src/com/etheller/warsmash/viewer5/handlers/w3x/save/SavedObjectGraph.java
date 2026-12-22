@@ -193,7 +193,7 @@ public final class SavedObjectGraph {
 		private final DataOutput bodies;
 		private final Bytes tableBytes = new Bytes(1 << 16);
 		private final DataOutputStream table = new DataOutputStream(this.tableBytes);
-		private final IdentityIds ids = new IdentityIds(lastObjectCount);
+		private IdentityIds ids = new IdentityIds(lastObjectCount);
 		private final Set<Object> external = Collections.newSetFromMap(new IdentityHashMap<>());
 		private final ArrayDeque<Object> queue = new ArrayDeque<>();
 		private final Map<Class<?>, Integer> classIds = new HashMap<>();
@@ -212,6 +212,8 @@ public final class SavedObjectGraph {
 				writeBody(this.queue.removeFirst());
 			}
 			lastObjectCount = this.nextId;
+			// Megabytes in a large game, which what is left of the save needs.
+			this.ids = null;
 		}
 
 		/** Goes after the bodies; a reader needs it first, so the caller stores it where it can be found. */
@@ -237,6 +239,11 @@ public final class SavedObjectGraph {
 				if (isAnonymous(type)) {
 					// Its name is its place in the source file, which the next edit there can give another class.
 					Log.warn("Saved game holds the anonymous class " + type.getName());
+				}
+				final String loadsAs = loadedClassName(type.getName());
+				if (!loadsAs.equals(type.getName())) {
+					// A name that older saves gave another class would come back as that class.
+					throw new IOException("Saved game holds " + type.getName() + ", which would load as " + loadsAs);
 				}
 				out.writeUTF(type.getName());
 				final List<Field> fields = type.isArray() || type.isEnum() ? new ArrayList<>() : fieldsOf(type);
@@ -631,12 +638,17 @@ public final class SavedObjectGraph {
 
 		IdentityIds(final int expected) {
 			int capacity = 1024;
-			while (capacity < (expected << 1)) {
+			while (room(capacity) < expected) {
 				capacity <<= 1;
 			}
 			this.keys = new Object[capacity];
 			this.values = new int[capacity];
 			this.mask = capacity - 1;
+		}
+
+		/** How many objects a table of this size takes: three quarters, as a larger one doubles in megabytes. */
+		private static int room(final int capacity) {
+			return capacity - (capacity >> 2);
 		}
 
 		private static int spread(final Object key) {
@@ -659,7 +671,7 @@ public final class SavedObjectGraph {
 		}
 
 		void put(final Object key, final int value) {
-			if (((this.size + 1) << 1) > this.keys.length) {
+			if (this.size >= room(this.keys.length)) {
 				grow();
 			}
 			insert(key, value);
@@ -1183,7 +1195,11 @@ public final class SavedObjectGraph {
 
 	/** The same for a save of the given file format, whose anonymous classes may have been numbered differently. */
 	public static void checkClassesMatch(final byte[] tableBytes, final int formatVersion) throws IOException {
-		final DataInputStream in = new DataInputStream(new ByteArrayInputStream(tableBytes));
+		checkClassesMatch(new DataInputStream(new ByteArrayInputStream(tableBytes)), formatVersion);
+	}
+
+	/** The same from the start of a table, of which only the classes are read. */
+	static void checkClassesMatch(final DataInputStream in, final int formatVersion) throws IOException {
 		in.readInt();
 		final int classCount = in.readInt();
 		for (int i = 0; i < classCount; i++) {
@@ -2050,6 +2066,14 @@ public final class SavedObjectGraph {
 				"com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation$FogUpdateTimer");
 		FORMER_CLASS_NAMES.put("com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation$2",
 				"com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation$TimeOfDayEventRegistration");
+		FORMER_CLASS_NAMES.put("com.etheller.warsmash.viewer5.handlers.w3x.simulation.CTerrainData$1",
+				"com.etheller.warsmash.viewer5.handlers.w3x.simulation.CTerrainData$SlkCliffTypes");
+		FORMER_CLASS_NAMES.put(
+				"com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.skills.human.archmage.CAbilityBlizzard$1",
+				"com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.skills.human.archmage.CAbilityBlizzard$LateWave");
+		FORMER_CLASS_NAMES.put(
+				"com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.skills.human.mountainking.CAbilityThunderBolt$1",
+				"com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.skills.human.mountainking.CAbilityThunderBolt$BoltHit");
 		FORMER_CLASS_NAMES.put("com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.test.CAbilityChannelTest",
 				"com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.channel.CAbilityChannel");
 		FORMER_CLASS_NAMES.put("com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.test.CBehaviorChannelTest",
@@ -2081,6 +2105,9 @@ public final class SavedObjectGraph {
 	private static final Set<String> RETIRED_CLASSES = new HashSet<>();
 	static {
 		RETIRED_CLASSES.add("com.etheller.warsmash.viewer5.handlers.w3x.War3MapViewer$FogGpuUpdateTimer");
+		// Quadtree's scratch visitors, made on every split and merge; they kept nothing between calls.
+		RETIRED_CLASSES.add("com.etheller.warsmash.util.Quadtree$NodeAdder");
+		RETIRED_CLASSES.add("com.etheller.warsmash.util.Quadtree$UniqueNodeAdder");
 	}
 
 	/**
@@ -2127,6 +2154,11 @@ public final class SavedObjectGraph {
 		final String current = (formatVersion < FORMAT_TIMER_EVENT_NAMED ? FORMER_CLASS_NAMES_BEFORE_NAMED_TIMER_EVENT
 				: FORMER_CLASS_NAMES_SINCE_NAMED_TIMER_EVENT).get(savedName);
 		return current != null ? current : savedName;
+	}
+
+	/** The class a name of this engine's own saves is read as. */
+	static String loadedClassName(final String savedName) {
+		return currentClassName(classNameInFormat(savedName, NEWEST_FORMAT));
 	}
 
 	private static String currentClassName(final String savedName) {
@@ -2208,6 +2240,11 @@ public final class SavedObjectGraph {
 		// Whole numbers whose width changed are read as saved and narrowed on the way in, refused if one does not fit.
 		if (INTEGRAL_ARRAYS.containsKey(savedTypeName) ? INTEGRAL_ARRAYS.containsValue(type)
 				: (isIntegral(savedPrimitive) && isIntegral(type))) {
+			return;
+		}
+		// R8 merged libGDX's iterator classes in release builds and gave the shared field the type Object.
+		if ("java.lang.Object".equals(savedTypeName) && field.getDeclaringClass().getName().startsWith("com.badlogic.gdx.")
+				&& !type.isPrimitive()) {
 			return;
 		}
 		if ((savedPrimitive == null) && !type.isPrimitive()) {

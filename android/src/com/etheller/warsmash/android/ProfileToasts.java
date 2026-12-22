@@ -49,7 +49,7 @@ final class ProfileToasts extends ProfileViews {
 	/** Starts showing the waiting notices when there are any and the launcher is ready to show them. */
 	void poke() {
 		if (this.running || !this.dirty || (this.activity.art == null)
-				|| (this.activity.shown == LauncherActivity.PAGE_PREP)) {
+				|| (this.activity.shown == LauncherActivity.PAGE_PREP) || this.activity.goingOn) {
 			return;
 		}
 		if (this.activity.campaigns == null) {

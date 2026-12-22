@@ -1464,7 +1464,7 @@ public class GameCatalog {
 			String line;
 			while ((line = in.readLine()) != null) {
 				if (line.startsWith("map=")) {
-					mapPath = line.substring(4).trim();
+					mapPath = MapFiles.dataName(line.substring(4).trim());
 					break;
 				}
 			}

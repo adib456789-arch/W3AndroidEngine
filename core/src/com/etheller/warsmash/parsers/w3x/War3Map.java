@@ -1,6 +1,7 @@
 package com.etheller.warsmash.parsers.w3x;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -225,8 +226,11 @@ public class War3Map implements DataSource {
 
 	public War3MapW3i readMapInformation() throws IOException {
 		War3MapW3i mapInfo;
-		try (LittleEndianDataInputStream stream = new LittleEndianDataInputStream(
-				this.dataSource.getResourceAsStream("war3map.w3i"))) {
+		final InputStream info = this.dataSource.getResourceAsStream("war3map.w3i");
+		if (info == null) {
+			throw new FileNotFoundException("war3map.w3i is missing, the map is incomplete or damaged");
+		}
+		try (LittleEndianDataInputStream stream = new LittleEndianDataInputStream(info)) {
 			mapInfo = new War3MapW3i(stream);
 		}
 		return mapInfo;

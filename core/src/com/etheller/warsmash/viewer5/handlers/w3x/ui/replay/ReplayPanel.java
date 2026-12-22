@@ -12,6 +12,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.etheller.warsmash.input.touch.TouchInputRouter;
@@ -19,6 +20,7 @@ import com.etheller.warsmash.parsers.fdf.GameUI;
 import com.etheller.warsmash.parsers.fdf.datamodel.AnchorDefinition;
 import com.etheller.warsmash.parsers.fdf.datamodel.FramePoint;
 import com.etheller.warsmash.parsers.fdf.datamodel.MenuItem;
+import com.etheller.warsmash.parsers.fdf.datamodel.Vector4Definition;
 import com.etheller.warsmash.parsers.fdf.frames.AbstractRenderableFrame;
 import com.etheller.warsmash.parsers.fdf.frames.GlueTextButtonFrame;
 import com.etheller.warsmash.parsers.fdf.frames.MenuFrame;
@@ -54,9 +56,9 @@ import com.etheller.warsmash.viewer5.handlers.w3x.ui.command.CommandCardCommandL
  * The replay panel of a replay's game, the game's own SimpleReplayPanelV1 (SimpleReplayPanelV2 with the Reforged skin)
  * in the command card's place, as measured on 1.29: Replay Vision (a player, or all players), the elapsed time out of
  * the whole at the speed, the time bar, Fog of War and Auto Camera, and Pause, Speed Up, Speed Down and Restart in the
- * card's bottom row. A click on the time bar seeks. On a phone the panel is two rows under the top of the screen,
- * which a button folds away. Nothing here reaches the replay's game: the pause is the viewer's own, the speed only
- * plays its steps faster.
+ * places the panel's own art has for them. A click on the time bar seeks. On a phone the panel is two rows under
+ * the top of the screen, which a button folds away. Nothing here reaches the replay's game: the pause is the viewer's
+ * own, the speed only plays its steps faster.
  */
 public final class ReplayPanel implements CommandCardCommandListener {
 	public interface Host {
@@ -67,6 +69,8 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		void viewingPlayerChanged();
 	}
 
+	/** The panel's name in the game versions that have only the Classic one. */
+	private static final String PANEL_ONLY = "SimpleReplayPanel";
 	private static final String PANEL_V1 = "SimpleReplayPanelV1";
 	private static final String PANEL_V2 = "SimpleReplayPanelV2";
 	private static final String COLLAPSE_ART = "observer-replay-btn-collapse-resting_4k.dds";
@@ -89,10 +93,29 @@ public final class ReplayPanel implements CommandCardCommandListener {
 	private static final float PHONE_MAX_HEIGHT_INCHES = 3.9f;
 	/** -Dwarsmash.replay.phone=true|false picks the layout by hand, also without a touch screen. */
 	private static final String PHONE_PROPERTY = "warsmash.replay.phone";
+	/** The command bar's frame, which the Classic panel's art is placed by: a little more than its buttons take. */
+	private static final float CARD_WIDTH = 0.1745f;
+	private static final float CARD_HEIGHT = 0.129f;
+	/** The five button places in the Classic panel's art, of which the last stays empty (measured). */
+	private static final float CLASSIC_SLOT_X = 0.01525f;
+	private static final float CLASSIC_SLOT_Y = 0.01925f;
+	private static final float CLASSIC_SLOT_PITCH = 0.0347f;
+	private static final float CLASSIC_BUTTON = 0.032f;
+	/** The gap the FrameDefs leave between the speed's number and "Speed". */
+	private static final float SPEED_LABEL_GAP = 0.002f;
+	/** The Reforged panel's frame around the card, its border, its button tray and the buttons on it. */
+	private static final float REFORGED_MARGIN = 0.0055f;
+	private static final float REFORGED_BORDER = 0.0045f;
+	private static final float REFORGED_TRAY = 0.041f;
+	private static final float REFORGED_BUTTON = 0.033f;
+	private static final float REFORGED_BUTTON_PITCH = 0.0347f;
+	private static final float MENU_OVERLAP = 0.005f;
+	/** What the open menu leaves free at the edge of the screen. */
+	private static final float MENU_SCREEN_MARGIN = 0.004f;
 	private static final float PHONE_ROW = 0.034f;
 	private static final float PHONE_PAD = 0.004f;
 	/** The border's thickness: nothing is placed closer to the frame's edge than this. */
-	private static final float PHONE_INSET = 0.02f;
+	private static final float PHONE_INSET = 0.025f;
 	private static final float PHONE_MAX_WIDTH = 0.78f;
 	private static final float PHONE_TOP = 0.034f;
 	/** A step is never sought to the very end, which would end the replay under the finger. */
@@ -110,9 +133,15 @@ public final class ReplayPanel implements CommandCardCommandListener {
 	private final StringFrame elapsedTime;
 	private final StringFrame speedMultiplier;
 	private final UIFrame speedLabel;
+	private final UIFrame speedAt;
 	private final SimpleStatusBarFrame statusBar;
 	private final PopupMenuFrame visionMenu;
 	private final StringFrame visionTitle;
+	/** The menu's item height when it has room; -1 before the menu is filled. */
+	private float visionItemHeight = -1;
+	/** The room the open menu was last fitted to. */
+	private float visionMenuRoom = -1;
+	private final UIFrame visionLabel;
 	private final SimpleCheckBoxFrame fogCheckBox;
 	private final SimpleCheckBoxFrame cameraCheckBox;
 	private final CommandCardIcon[] buttons = new CommandCardIcon[4];
@@ -126,6 +155,7 @@ public final class ReplayPanel implements CommandCardCommandListener {
 	private Texture expandTexture;
 	private boolean collapsed;
 	private float laidOutWidth = -1;
+	private float timeRowY;
 	private float panelWidth;
 	private float panelHeight;
 	private int speedIndex = NORMAL_SPEED;
@@ -137,8 +167,7 @@ public final class ReplayPanel implements CommandCardCommandListener {
 	private final Map<Long, Float> lastLife = new HashMap<>();
 
 	/**
-	 * @param commandCard   the command card's buttons: the panel covers the card, its buttons take the bottom row's
-	 *                      places
+	 * @param commandCard   the command card's buttons: the panel covers the card
 	 * @param reforgedSkin  whether the game is played with the Reforged skin: its panel is used when the game data has
 	 *                      its art, else the Classic one
 	 * @return the panel, or null when the game data has no replay panel
@@ -152,6 +181,9 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		}
 		else if (rootFrame.getTemplates().getFrame(PANEL_V1) != null) {
 			panel = PANEL_V1;
+		}
+		else if (rootFrame.getTemplates().getFrame(PANEL_ONLY) != null) {
+			panel = PANEL_ONLY;
 		}
 		else if (rootFrame.getTemplates().getFrame(PANEL_V2) != null) {
 			panel = PANEL_V2;
@@ -207,6 +239,7 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		this.camera = camera;
 		this.host = host;
 		this.phone = phoneScreen();
+		final boolean reforgedPanel = PANEL_V2.equals(panel);
 		final CommandCardIcon topLeft = commandCard[0][0];
 		final CommandCardIcon bottomRight = commandCard[commandCard.length - 1][commandCard[0].length - 1];
 		this.holder = (SimpleFrame) rootFrame.createFrameByType("SIMPLEFRAME", "SmashReplayPanel", rootFrame, "", 0);
@@ -215,7 +248,13 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		this.holder.add(this.content);
 		if (!this.phone) {
 			this.holder.addSetPoint(new SetPoint(FramePoint.TOPLEFT, topLeft, FramePoint.TOPLEFT, 0, 0));
-			this.holder.addSetPoint(new SetPoint(FramePoint.BOTTOMRIGHT, bottomRight, FramePoint.BOTTOMRIGHT, 0, 0));
+			if (reforgedPanel) {
+				this.holder.addSetPoint(new SetPoint(FramePoint.BOTTOMRIGHT, bottomRight, FramePoint.BOTTOMRIGHT, 0, 0));
+			}
+			else {
+				this.holder.setWidth(GameUI.convertX(uiViewport, CARD_WIDTH));
+				this.holder.setHeight(GameUI.convertY(uiViewport, CARD_HEIGHT));
+			}
 		}
 		this.content.setSetAllPoints(true);
 		rootFrame.createSimpleFrame(panel, this.content, 0);
@@ -226,6 +265,7 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		this.statusBar = (SimpleStatusBarFrame) rootFrame.getFrameByName("ReplayStatusBar", 0);
 		this.visionMenu = (PopupMenuFrame) rootFrame.getFrameByName("ReplayVisionMenu", 0);
 		this.visionTitle = (StringFrame) ((GlueTextButtonFrame) this.visionMenu.getPopupTitleFrame()).getButtonText();
+		this.visionLabel = rootFrame.getFrameByName("ReplayVisionLabel", 0);
 		this.fogCheckBox = (SimpleCheckBoxFrame) rootFrame.getFrameByName("ReplayFogCheckBox", 0);
 		this.cameraCheckBox = (SimpleCheckBoxFrame) rootFrame.getFrameByName("ReplayCameraCheckBox", 0);
 		final boolean touch = TouchInputRouter.isActive();
@@ -240,21 +280,7 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		this.totalText = clock((int) (lastTick * WarsmashConstants.SIMULATION_STEP_TIME));
 		// The elapsed time is followed by the whole, which leaves no room for the label before it.
 		hide("ReplayElapsedTimeLabel");
-		final AbstractRenderableFrame speedAt = (AbstractRenderableFrame) rootFrame.getFrameByName("ReplaySpeedAtLabel",
-				0);
-		if (!this.phone && (speedAt != null)) {
-			speedAt.clearFramePointAssignments();
-			speedAt.addSetPoint(new SetPoint(FramePoint.LEFT, this.elapsedTime, FramePoint.RIGHT,
-					GameUI.convertX(uiViewport, 0.004f), 0));
-			if (PANEL_V1.equals(panel)) {
-				// The Classic panel is too narrow for "at" as well.
-				speedAt.setVisible(false);
-				final AbstractRenderableFrame multiplier = (AbstractRenderableFrame) this.speedMultiplier;
-				multiplier.clearFramePointAssignments();
-				multiplier.addSetPoint(new SetPoint(FramePoint.LEFT, this.elapsedTime, FramePoint.RIGHT,
-						GameUI.convertX(uiViewport, 0.006f), 0));
-			}
-		}
+		this.speedAt = rootFrame.getFrameByName("ReplaySpeedAtLabel", 0);
 
 		fillVisionMenu(touch);
 		this.visionMenu.setMenuClickListener((button, index) -> chooseVision(index));
@@ -262,10 +288,9 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		final String[][] buttonArt = { { "ReplayPauseIcon", "REPLAY_TOOLTIP_PAUSE" },
 			{ "ReplaySpeedUpIcon", "REPLAY_TOOLTIP_SPEED_UP" }, { "ReplaySpeedDownIcon", "REPLAY_TOOLTIP_SPEED_DOWN" },
 			{ "ReplayRestartIcon", "REPLAY_TOOLTIP_RESTART" } };
-		final int bottomRow = commandCard.length - 1;
+		final float buttonSize = this.phone ? PHONE_ROW : reforgedPanel ? REFORGED_BUTTON : CLASSIC_BUTTON;
 		for (int i = 0; i < this.buttons.length; i++) {
-			this.buttons[i] = button(i, commandCard[bottomRow][i], skinTexture(buttonArt[i][0]),
-					tip(buttonArt[i][1], touch));
+			this.buttons[i] = button(i, buttonSize, skinTexture(buttonArt[i][0]), tip(buttonArt[i][1], touch));
 		}
 		this.timeline = new Timeline(this.holder);
 		this.holder.add(this.timeline);
@@ -274,6 +299,12 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		this.timeline.setHeight(Math.max(GameUI.convertY(uiViewport, 0.012f), touchHeight));
 		if (this.phone) {
 			layoutPhone(touch);
+		}
+		else if (reforgedPanel) {
+			layoutReforgedCard();
+		}
+		else {
+			layoutClassicCard();
 		}
 		this.viewer.setReplayVision(this.visionChoices.get(defaultVisionIndex()), true);
 		this.rootFrame.setText(this.visionTitle, this.visionNames.get(defaultVisionIndex()));
@@ -300,24 +331,17 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		return texture;
 	}
 
-	private CommandCardIcon button(final int index, final CommandCardIcon place, final Texture texture,
-			final String tip) {
+	private CommandCardIcon button(final int index, final float size, final Texture texture, final String tip) {
 		final String name = "SmashReplayButton_" + index;
 		final CommandCardIcon button = new CommandCardIcon(name, this.holder, this);
 		this.holder.add(button);
-		final float width = place != null ? place.getAssignedWidth()
-				: GameUI.convertY(this.uiViewport, PHONE_ROW);
-		final float height = place != null ? place.getAssignedHeight()
-				: GameUI.convertY(this.uiViewport, PHONE_ROW);
-		if (place != null) {
-			button.addSetPoint(new SetPoint(FramePoint.CENTER, place, FramePoint.CENTER, 0, 0));
-		}
-		button.setWidth(width);
-		button.setHeight(height);
+		final float side = GameUI.convertY(this.uiViewport, size);
+		button.setWidth(side);
+		button.setHeight(side);
 		final TextureFrame icon = new TextureFrame(name + "_Icon", this.rootFrame, false, null);
 		icon.addSetPoint(new SetPoint(FramePoint.CENTER, button, FramePoint.CENTER, 0, 0));
-		icon.setWidth(width);
-		icon.setHeight(height);
+		icon.setWidth(side);
+		icon.setHeight(side);
 		final SpriteFrame cooldown = (SpriteFrame) this.rootFrame.createFrameByType("SPRITE", name + "_Cooldown",
 				this.rootFrame, "", 0);
 		button.set(icon, null, cooldown, null, null, null);
@@ -331,6 +355,131 @@ public final class ReplayPanel implements CommandCardCommandListener {
 	private String tip(final String key, final boolean touch) {
 		final String tip = this.rootFrame.getTemplates().getDecoratedString(key);
 		return touch ? tip.replaceAll("\\s*\\((?i:\\|c[0-9a-f]{8})[^|]*\\|r\\)", "") : tip;
+	}
+
+	/** The Classic panel as its FrameDef places it; only the buttons' places are the art's, not in the FrameDef. */
+	private void layoutClassicCard() {
+		// The art is open at the button places, where the empty card under it would show.
+		fill(-0.002f, 0.0005f, 0.1725f, 0.128f);
+		for (int i = 0; i < this.buttons.length; i++) {
+			this.buttons[i].addSetPoint(new SetPoint(FramePoint.CENTER, this.holder, FramePoint.BOTTOMLEFT,
+					x(CLASSIC_SLOT_X + (CLASSIC_SLOT_PITCH * i)), y(CLASSIC_SLOT_Y)));
+		}
+		placeTimeRow(0.0065f);
+	}
+
+	/**
+	 * The Reforged panel over the card: its FrameDef is for an interface without one, and its art is smaller than the
+	 * card and ends above the card's last row. The art's frame is drawn around the card, its button tray along the
+	 * bottom inside the frame, tall enough for a finger, and the controls take the room between.
+	 */
+	private void layoutReforgedCard() {
+		final Texture art = skinTexture("ReplayPanelBackdropV2");
+		hide("SimpleReplayPanelBackdrop");
+		final float left = -REFORGED_MARGIN;
+		final float top = -REFORGED_MARGIN;
+		final float right = 0.1692f + REFORGED_MARGIN;
+		final float bottom = 0.127f + REFORGED_MARGIN;
+		final float innerLeft = left + REFORGED_BORDER;
+		final float innerTop = top + REFORGED_BORDER;
+		final float innerRight = right - REFORGED_BORDER;
+		final float innerBottom = bottom - REFORGED_BORDER;
+		int index = fill(left + 0.001f, top + 0.001f, right - 0.001f, bottom - 0.001f);
+		artPart(index++, art, 387, 0, 1024, 16, left, top, right, innerTop);
+		artPart(index++, art, 387, 16, 404, 350, left, innerTop, innerLeft, innerBottom);
+		artPart(index++, art, 1007, 16, 1024, 350, innerRight, innerTop, right, innerBottom);
+		artPart(index++, art, 387, 408, 404, 424, left, innerBottom, innerLeft, bottom);
+		artPart(index++, art, 405, 408, 415, 424, innerLeft, innerBottom, innerRight, bottom);
+		artPart(index++, art, 1007, 408, 1024, 424, innerRight, innerBottom, right, bottom);
+		final float trayTop = bottom - REFORGED_TRAY;
+		final float cap = (REFORGED_TRAY * (463 - 417)) / (474 - 356);
+		artPart(index++, art, 417, 356, 463, 474, innerLeft, trayTop, innerLeft + cap, bottom);
+		artPart(index++, art, 463, 356, 947, 474, innerLeft + cap, trayTop, innerRight - cap, bottom);
+		artPart(index++, art, 947, 356, 993, 474, innerRight - cap, trayTop, innerRight, bottom);
+
+		final float middle = (left + right) / 2;
+		for (int i = 0; i < this.buttons.length; i++) {
+			this.buttons[i].addSetPoint(new SetPoint(FramePoint.CENTER, this.holder, FramePoint.TOPLEFT,
+					x(middle + (REFORGED_BUTTON_PITCH * (i - ((this.buttons.length - 1) / 2f)))),
+					-y((trayTop + bottom) / 2)));
+		}
+		final float menuLeft = 0.0046f;
+		final float barLeft = 0.0096f;
+		moveTo(this.visionLabel, barLeft, 0.0015f);
+		moveTo(this.visionMenu, menuLeft, 0.01f);
+		this.visionMenu.setWidth(x((2 * middle) - (2 * menuLeft)));
+		moveTo(this.statusBar, barLeft, 0.046f);
+		this.statusBar.setWidth(x((2 * middle) - (2 * barLeft)));
+		placeTimeRow(0.006f);
+		switchAt(this.fogCheckBox, "ReplayFogString", menuLeft);
+		switchAt(this.cameraCheckBox, "ReplayCameraString", middle);
+	}
+
+	private void switchAt(final SimpleCheckBoxFrame checkBox, final String labelName, final float left) {
+		moveTo(checkBox, left, 0.0635f);
+		final AbstractRenderableFrame label = (AbstractRenderableFrame) this.rootFrame.getFrameByName(labelName, 0);
+		label.clearFramePointAssignments();
+		label.addSetPoint(new SetPoint(FramePoint.LEFT, checkBox, FramePoint.RIGHT, 0, 0));
+	}
+
+	private float x(final float fdfX) {
+		return GameUI.convertX(this.uiViewport, fdfX);
+	}
+
+	private float y(final float fdfY) {
+		return GameUI.convertY(this.uiViewport, fdfY);
+	}
+
+	/** Puts a frame's top left corner at this place from the panel's, in FrameDef units, down being positive. */
+	private void moveTo(final UIFrame frame, final float left, final float top) {
+		((AbstractRenderableFrame) frame).clearFramePointAssignments();
+		frame.addSetPoint(new SetPoint(FramePoint.TOPLEFT, this.holder, FramePoint.TOPLEFT, x(left), -y(top)));
+	}
+
+	/** A black ground under everything of the panel; returns the next index over it. */
+	private int fill(final float left, final float top, final float right, final float bottom) {
+		final TextureFrame ground = new TextureFrame("SmashReplayPanelGround", this.holder, false, null);
+		ground.setTexture("Textures\\Black32.blp", this.rootFrame);
+		addPart(0, ground, left, top, right, bottom);
+		return 1;
+	}
+
+	/** A part of the Reforged panel's art, in pixels of its 1024 x 512 picture. */
+	private void artPart(final int index, final Texture art, final float u, final float v, final float u2,
+			final float v2, final float left, final float top, final float right, final float bottom) {
+		final TextureFrame part = new TextureFrame("SmashReplayPanelArt" + index, this.holder, false,
+				new Vector4Definition(u / 1024, u2 / 1024, v / 512, v2 / 512));
+		part.setTexture(art);
+		addPart(index, part, left, top, right, bottom);
+	}
+
+	private void addPart(final int index, final TextureFrame part, final float left, final float top,
+			final float right, final float bottom) {
+		moveTo(part, left, top);
+		part.setWidth(x(right - left));
+		part.setHeight(y(bottom - top));
+		this.content.add(index, part);
+	}
+
+	/** The time starts where the time bar starts and the speed ends where the bar ends, over it. */
+	private void placeTimeRow(final float aboveBar) {
+		this.timeRowY = y(aboveBar);
+		((AbstractRenderableFrame) this.elapsedTime).clearFramePointAssignments();
+		this.elapsedTime.addSetPoint(
+				new SetPoint(FramePoint.LEFT, this.statusBar, FramePoint.TOPLEFT, 0, this.timeRowY));
+		((AbstractRenderableFrame) this.speedMultiplier).clearFramePointAssignments();
+		this.speedMultiplier.addSetPoint(new SetPoint(FramePoint.LEFT, this.speedAt, FramePoint.RIGHT, 0, 0));
+	}
+
+	private void placeSpeed() {
+		if (this.phone) {
+			return;
+		}
+		final float width = textWidth("ReplaySpeedAtLabel") + textWidth("ReplaySpeedMultiplier")
+				+ x(SPEED_LABEL_GAP) + textWidth("ReplaySpeedLabel");
+		((AbstractRenderableFrame) this.speedAt).clearFramePointAssignments();
+		this.speedAt.addSetPoint(
+				new SetPoint(FramePoint.LEFT, this.statusBar, FramePoint.TOPRIGHT, -width, this.timeRowY));
 	}
 
 	/**
@@ -389,7 +538,7 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		this.collapseTexture = reforgedArt(COLLAPSE_ART);
 		this.expandTexture = reforgedArt(EXPAND_ART);
 		final Texture fallback = skinTexture(FALLBACK_COLLAPSE_KEY);
-		this.collapseButton = button(4, null, this.collapseTexture != null ? this.collapseTexture : fallback, "");
+		this.collapseButton = button(4, PHONE_ROW, this.collapseTexture != null ? this.collapseTexture : fallback, "");
 		place(this.collapseButton, x, rowOneY);
 		x += row + pad;
 
@@ -406,7 +555,6 @@ public final class ReplayPanel implements CommandCardCommandListener {
 
 		x = insetX;
 		for (final CommandCardIcon button : this.buttons) {
-			button.clearFramePointAssignments();
 			place(button, x, rowTwoY);
 			x += row + pad;
 		}
@@ -530,7 +678,10 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		// A replay of one person against the computer has no All Players (measured).
 		if (people > 1) {
 			this.visionChoices.add(War3MapViewer.REPLAY_VISION_ALL_PLAYERS);
-			this.visionNames.add(this.rootFrame.getTemplates().getDecoratedString("ALL_PLAYERS"));
+			final String allPlayers = this.rootFrame.getTemplates().getDecoratedString("ALL_PLAYERS");
+			// The older game versions have no such text, only "All".
+			this.visionNames.add(!"ALL_PLAYERS".equals(allPlayers) ? allPlayers
+					: this.rootFrame.getTemplates().getDecoratedString("ALL"));
 		}
 		for (int i = 0; i < this.viewer.getGameData().getMaxPlayers(); i++) {
 			final CPlayer player = game.getPlayer(i);
@@ -544,11 +695,8 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		if (touch) {
 			menu.setItemHeight(GameUI.convertY(this.uiViewport, TOUCH_HEIGHT));
 		}
-		final List<MenuItem> items = new ArrayList<>();
-		for (final String name : this.visionNames) {
-			items.add(new MenuItem(name, -2));
-		}
-		menu.setItems(this.uiViewport, items);
+		this.visionItemHeight = menu.getItemHeight();
+		setVisionItems(menu);
 		menu.clearFramePointAssignments();
 		if (this.phone) {
 			// The phone's panel is at the top of the screen: the menu opens downwards.
@@ -556,9 +704,45 @@ public final class ReplayPanel implements CommandCardCommandListener {
 			menu.addSetPoint(new SetPoint(FramePoint.TOPRIGHT, this.visionMenu, FramePoint.BOTTOMRIGHT, 0, 0));
 		}
 		else {
-			// The panel is at the bottom of the screen: the menu opens upwards (measured).
-			menu.addSetPoint(new SetPoint(FramePoint.BOTTOMLEFT, this.visionMenu, FramePoint.TOPLEFT, 0, 0));
-			menu.addSetPoint(new SetPoint(FramePoint.BOTTOMRIGHT, this.visionMenu, FramePoint.TOPRIGHT, 0, 0));
+			// The panel is at the bottom of the screen: the menu opens upwards (measured). It closes the gap the two
+			// borders' empty edges leave, where half of the label behind it would show.
+			menu.addSetPoint(new SetPoint(FramePoint.BOTTOMLEFT, this.visionMenu, FramePoint.TOPLEFT, 0,
+					-y(MENU_OVERLAP)));
+			menu.addSetPoint(new SetPoint(FramePoint.BOTTOMRIGHT, this.visionMenu, FramePoint.TOPRIGHT, 0,
+					-y(MENU_OVERLAP)));
+		}
+	}
+
+	private void setVisionItems(final MenuFrame menu) {
+		final List<MenuItem> items = new ArrayList<>();
+		for (final String name : this.visionNames) {
+			items.add(new MenuItem(name, -2));
+		}
+		menu.setItems(this.uiViewport, items);
+	}
+
+	/**
+	 * With many players the open menu would run off the screen: its items are made lower until it fits between the
+	 * menu's button and the screen's edge, which is only known once the panel is placed on this screen.
+	 */
+	private void fitOpenVisionMenu() {
+		final MenuFrame menu = (MenuFrame) this.visionMenu.getPopupMenuFrame();
+		if (!menu.isVisible() || (this.visionItemHeight < 0)) {
+			return;
+		}
+		final Rectangle button = this.visionMenu.getRenderBounds();
+		final float room = (this.phone ? button.y : this.uiViewport.getWorldHeight() - (button.y + button.height))
+				- GameUI.convertY(this.uiViewport, MENU_SCREEN_MARGIN);
+		if (room == this.visionMenuRoom) {
+			return;
+		}
+		this.visionMenuRoom = room;
+		final float itemHeight = Math.min(this.visionItemHeight,
+				(room - (2 * menu.getBorder())) / this.visionNames.size());
+		if (itemHeight != menu.getItemHeight()) {
+			menu.setItemHeight(itemHeight);
+			setVisionItems(menu);
+			menu.positionBounds(this.rootFrame, this.uiViewport);
 		}
 	}
 
@@ -700,7 +884,9 @@ public final class ReplayPanel implements CommandCardCommandListener {
 		final float speed = SPEEDS[this.speedIndex];
 		this.rootFrame.setText(this.speedMultiplier,
 				speed < 1 ? "1/" + Math.round(1 / speed) + "X" : Math.round(speed) + "X");
+		placeSpeed();
 		// "Speed" follows the number, which changes its width.
+		this.speedAt.positionBounds(this.rootFrame, this.uiViewport);
 		this.speedMultiplier.positionBounds(this.rootFrame, this.uiViewport);
 		this.speedLabel.positionBounds(this.rootFrame, this.uiViewport);
 	}
@@ -744,6 +930,11 @@ public final class ReplayPanel implements CommandCardCommandListener {
 	public void update(final float deltaTime) {
 		if (this.phone && (this.laidOutWidth != uiWidth())) {
 			anchorPhone();
+		}
+		fitOpenVisionMenu();
+		if (!this.phone && (this.visionLabel != null)) {
+			// The open menu stands over the label and would leave a part of its first letter beside it.
+			this.visionLabel.setVisible(!this.visionMenu.getPopupMenuFrame().isVisible());
 		}
 		final int tick = shownTick();
 		final int second = (int) (tick * WarsmashConstants.SIMULATION_STEP_TIME);

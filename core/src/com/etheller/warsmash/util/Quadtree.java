@@ -1,6 +1,5 @@
 package com.etheller.warsmash.util;
 
-import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
 
 import com.badlogic.gdx.math.Rectangle;
@@ -15,10 +14,8 @@ public class Quadtree<T> {
 	private Quadtree<T> northwest;
 	private Quadtree<T> southwest;
 	private Quadtree<T> southeast;
-	private final Array<Node<T>> nodes = new Array<>();
+	private final Array<Node<T>> nodes = new Array<>(SPLIT_THRESHOLD);
 	private boolean leaf = true;
-	private final NodeAdder nodeAdder = new NodeAdder();
-	private final UniqueNodeAdder uniqueNodeAdder = new UniqueNodeAdder();
 	private final boolean keepCoveringLeaves;
 	private LeafMasks<T> masks;
 	private int leafMask;
@@ -386,7 +383,9 @@ public class Quadtree<T> {
 		this.southwest = new Quadtree<>(new Rectangle(x, y, halfWidth, halfHeight), this.keepCoveringLeaves, this.masks);
 		this.southeast = new Quadtree<>(new Rectangle(xMidpoint, y, halfWidth, halfHeight), this.keepCoveringLeaves, this.masks);
 		this.leaf = false;
-		this.nodes.forEach(this.nodeAdder.reset(splitDepth));
+		for (int i = 0; i < this.nodes.size; i++) {
+			add(this.nodes.get(i), splitDepth);
+		}
 		this.nodes.clear();
 		this.coverState = COVER_ALL;
 	}
@@ -454,7 +453,12 @@ public class Quadtree<T> {
 	}
 
 	private void addAllUnique(final Array<Node<T>> nodes) {
-		nodes.forEach(this.uniqueNodeAdder);
+		for (int i = 0; i < nodes.size; i++) {
+			final Node<T> node = nodes.get(i);
+			if (!this.nodes.contains(node, true)) {
+				appendNode(node);
+			}
+		}
 	}
 
 	private static final class Node<T> {
@@ -464,37 +468,6 @@ public class Quadtree<T> {
 		public Node(final T object, final Rectangle bounds) {
 			this.object = object;
 			this.bounds = bounds;
-		}
-	}
-
-	private final class NodeAdder implements Consumer<Node<T>> {
-		private int splitDepth;
-
-		private NodeAdder reset(final int splitDepth) {
-			this.splitDepth = splitDepth;
-			return this;
-		}
-
-		@Override
-		public void accept(final Node<T> node) {
-			add(node, this.splitDepth);
-		}
-	}
-
-	private final class UniqueNodeAdder implements Consumer<Node<T>> {
-
-		private UniqueNodeAdder reset() {
-			return this;
-		}
-
-		@Override
-		public void accept(final Node<T> node) {
-			for (int i = 0; i < Quadtree.this.nodes.size; i++) {
-				if (Quadtree.this.nodes.get(i) == node) {
-					return;
-				}
-			}
-			Quadtree.this.appendNode(node);
 		}
 	}
 }

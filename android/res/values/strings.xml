@@ -294,6 +294,8 @@ Android will not install the release over this copy, because it is signed with a
     <string name="update_continue">Continue</string>
     <string name="options_animated">Animated background</string>
     <string name="options_particles">Particle Quality</string>
+    <string name="options_fire_quality">Fire Quality</string>
+    <string name="options_fire_quality_tip">How much fire damaged buildings show; lower is faster on weaker devices.</string>
     <string name="options_low">Low</string>
     <string name="options_medium">Medium</string>
     <string name="options_high">High</string>
@@ -834,6 +836,16 @@ Android will not install the release over this copy, because it is signed with a
     <string name="glue_rank_gladiator">Gladiator</string>
     <string name="glue_rank_champion">Champion</string>
     <string name="glue_highest_rank_label">Highest Rank</string>
+    <string name="glue_level">Level</string>
+    <string name="glue_unranked">Unranked</string>
+    <string name="glue_profile_list">Profile List</string>
+    <string name="glue_colon_wins">Wins:</string>
+    <string name="glue_colon_losses">Losses:</string>
+    <string name="glue_colon_win_percentage">Win %:</string>
+    <string name="glue_colon_current_icon">Current Icon:</string>
+    <string name="glue_key_select_icon">Select Icon</string>
+    <string name="glue_bnet_icon_tip2">Wins Needed: %d</string>
+    <string name="glue_difficulty_text">Sets how hard the missions of the campaigns are.</string>
     <string name="profile_ach_chapters">Chapters</string>
     <string name="profile_ach_none">This game data has no achievements.</string>
     <string name="profile_ach_wins">%1$s Victories: %2$d</string>

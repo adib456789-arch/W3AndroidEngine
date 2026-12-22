@@ -155,6 +155,7 @@ public class ABActionTransformUnitInstant implements ABAction {
 			// The timed buff that would have changed the unit back is left over when it is changed back early (e.g.
 			// Back to Work): it keeps its timer in the unit panel and could end a later transformation early.
 			removeTransformBackBuffs(game, u1, theBuffId != null ? theBuffId : abil.getAlias());
+			TransformationHandler.dropTimedForm(game, u1, abil);
 		}
 		localStore.put(ABLocalStoreKeys.TRANSFORMINGTOALT + castId, addAlternateTagAfter);
 		if (transTime > 0) {
@@ -176,6 +177,9 @@ public class ABActionTransformUnitInstant implements ABAction {
 		for (final CAbility ability : new ArrayList<>(unit.getAbilities())) {
 			if (((ability instanceof ABTimedTransformationBuff) || (ability instanceof ABTimedInstantTransformationBuff))
 					&& java.util.Objects.equals(ability.getAlias(), alias)) {
+				if (ability instanceof ABTimedTransformationBuff) {
+					((ABTimedTransformationBuff) ability).releaseForm();
+				}
 				unit.remove(game, (ABBuff) ability);
 			}
 		}

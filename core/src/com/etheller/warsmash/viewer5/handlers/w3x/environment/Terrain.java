@@ -70,6 +70,7 @@ import com.etheller.warsmash.viewer5.handlers.w3x.W3xShaders;
 import com.etheller.warsmash.viewer5.handlers.w3x.War3MapViewer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CCliffLayout;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CFogMaskSettings;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CTerrainData;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.players.vision.CPlayerFogOfWar;
 
 public class Terrain implements GroundShading, GroundFog {
@@ -101,6 +102,10 @@ public class Terrain implements GroundShading, GroundFog {
 	// 1.29: blight spread under the black mask or in the fog is not drawn until seen).
 	private boolean[] shownBlight;
 	private boolean[] blightPending;
+	// Corners blight turned into the blight ground type, drawn as such once the viewer sees them.
+	private boolean[] blightGroundPending;
+	/** The tile type blight turns the ground into, 0 for none. */
+	private int blightGroundTile;
 	private int[] pendingBlight = new int[64];
 	private int pendingBlightCount;
 	public float[] maxDeepColor = new float[4];
@@ -342,6 +347,8 @@ public class Terrain implements GroundShading, GroundFog {
 
 		this.shownBlight = new boolean[width * height];
 		this.blightPending = new boolean[width * height];
+		this.blightGroundPending = new boolean[width * height];
+		this.blightGroundTile = CTerrainData.findBlightGroundTile(this.terrainTable, tileset);
 		for (int i = 0; i < width; i++) {
 			for (int j = 0; j < height; j++) {
 				this.shownBlight[(j * width) + i] = this.corners[i][j].getBlight() != 0;
@@ -791,11 +798,51 @@ public class Terrain implements GroundShading, GroundFog {
 		final int index = (cellY * this.columns) + cellX;
 		if (!this.blightPending[index]) {
 			this.blightPending[index] = true;
-			if (this.pendingBlightCount == this.pendingBlight.length) {
-				this.pendingBlight = Arrays.copyOf(this.pendingBlight, this.pendingBlight.length * 2);
+			if (!this.blightGroundPending[index]) {
+				queueBlightCorner(index);
 			}
-			this.pendingBlight[this.pendingBlightCount++] = index;
 		}
+	}
+
+	/** The ground type blight turns a corner into, 0 for none. */
+	public int getBlightGroundTile() {
+		return this.blightGroundTile;
+	}
+
+	/** Blight turned the ground of the corner at the point into the blight ground type; drawn once the viewer sees it. */
+	public void blightGroundChanged(final float x, final float y) {
+		final int cellX = (int) ((x - this.centerOffset[0]) / 128.0f);
+		final int cellY = (int) ((y - this.centerOffset[1]) / 128.0f);
+		if ((this.blightGroundTile == 0) || (cellX < 0) || (cellX >= this.columns) || (cellY < 0)
+				|| (cellY >= this.rows)) {
+			return;
+		}
+		final int index = (cellY * this.columns) + cellX;
+		if (!this.blightGroundPending[index]) {
+			this.blightGroundPending[index] = true;
+			if (!this.blightPending[index]) {
+				queueBlightCorner(index);
+			}
+		}
+	}
+
+	private void queueBlightCorner(final int index) {
+		if (this.pendingBlightCount == this.pendingBlight.length) {
+			this.pendingBlight = Arrays.copyOf(this.pendingBlight, this.pendingBlight.length * 2);
+		}
+		this.pendingBlight[this.pendingBlightCount++] = index;
+	}
+
+	/** Whether the corner shows blight, as the viewer last saw it. */
+	public boolean isBlightShown(final int x, final int y) {
+		return (this.shownBlight != null) ? this.shownBlight[(y * this.columns) + x] : (this.corners[x][y].getBlight() != 0);
+	}
+
+	/** Whether the water drawn at the corner lies over its ground. */
+	public boolean isCornerUnderWater(final int x, final int y) {
+		final int corner = (y * this.columns) + x;
+		return (this.waterExistsData[corner] != 0)
+				&& ((this.waterHeights[corner] + this.waterHeightOffset) > this.groundCornerHeights[corner]);
 	}
 
 	/** The blight of every corner (the ground itself, or as the viewer last saw it) as bits in corner order. */
@@ -822,6 +869,7 @@ public class Terrain implements GroundShading, GroundFog {
 			return;
 		}
 		Arrays.fill(this.blightPending, false);
+		Arrays.fill(this.blightGroundPending, false);
 		this.pendingBlightCount = 0;
 		for (int j = 0; j < this.rows; j++) {
 			for (int i = 0; i < this.columns; i++) {
@@ -848,16 +896,26 @@ public class Terrain implements GroundShading, GroundFog {
 		int maxX = Integer.MIN_VALUE;
 		int maxY = Integer.MIN_VALUE;
 		int kept = 0;
+		boolean textureAdded = false;
 		for (int k = 0; k < this.pendingBlightCount; k++) {
 			final int index = this.pendingBlight[k];
 			final int x = index % this.columns;
 			final int y = index / this.columns;
 			final boolean blighted = this.corners[x][y].getBlight() != 0;
-			if (blighted != this.shownBlight[index]) {
+			final boolean ground = this.blightGroundPending[index];
+			if ((blighted != this.shownBlight[index]) || ground) {
 				if (!this.viewer.isPointShownToViewer(this.centerOffset[0] + (x * 128f),
 						this.centerOffset[1] + (y * 128f))) {
 					this.pendingBlight[kept++] = index;
 					continue;
+				}
+				if (ground) {
+					final int known = this.groundTextures.size();
+					final int texture = groundTileIndex(this.blightGroundTile);
+					if (texture >= 0) {
+						textureAdded |= this.groundTextures.size() != known;
+						this.corners[x][y].setGroundTexture(texture);
+					}
 				}
 				this.shownBlight[index] = blighted;
 				minX = Math.min(minX, x);
@@ -866,9 +924,14 @@ public class Terrain implements GroundShading, GroundFog {
 				maxY = Math.max(maxY, y);
 			}
 			this.blightPending[index] = false;
+			this.blightGroundPending[index] = false;
 		}
 		this.pendingBlightCount = kept;
-		if (minX <= maxX) {
+		if (textureAdded) {
+			// The blight tile moved to the next slot, so every cell that shows it changes.
+			updateGroundTextures(new Rectangle(0, 0, this.columns - 1, this.rows - 1));
+		}
+		else if (minX <= maxX) {
 			updateGroundTextures(new Rectangle(minX, minY, maxX - minX, maxY - minY));
 		}
 	}

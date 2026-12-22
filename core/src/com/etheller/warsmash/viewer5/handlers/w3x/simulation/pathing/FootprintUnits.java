@@ -21,18 +21,22 @@ final class FootprintUnits {
 	private static final float MARGIN = 2f;
 	private static final boolean CHECK = Boolean.getBoolean("warsmash.footprintUnitsCheck");
 
+	/** Most squares of a map never have a unit, so the arrays are made for the first one. */
 	private static final class Bucket {
 		private int stamp;
 		private int count;
-		private CUnit[] units = new CUnit[8];
+		private CUnit[] units;
 		/** The square of each unit (x, y, width, height), then its first footprint cell and cell count (x, y, cells). */
-		private float[] squares = new float[32];
-		private int[] cells = new int[24];
+		private float[] squares;
+		private int[] cells;
 	}
 
 	private final List<CUnit> found = new ArrayList<>();
 	private final Rectangle gatherArea = new Rectangle();
 	private Bucket[] buckets = new Bucket[0];
+	/** The squares filled for the current search, whose units are let go when the next one starts afresh. */
+	private int[] filled = new int[16];
+	private int filledCount;
 	private int columns;
 	private int rows;
 	private float originX;
@@ -55,6 +59,7 @@ final class FootprintUnits {
 				&& (changes == this.unitChanges)) {
 			return;
 		}
+		release();
 		if ((pathingGrid != this.grid) || (this.buckets.length == 0)) {
 			this.columns = ((pathingGrid.getWidth() * 32) / (int) BUCKET) + 2;
 			this.rows = ((pathingGrid.getHeight() * 32) / (int) BUCKET) + 2;
@@ -72,6 +77,21 @@ final class FootprintUnits {
 		this.unitChanges = changes;
 		this.reach = worldCollision.footprintCandidateReach(cells);
 		this.stamp++;
+	}
+
+	/**
+	 * A square is only filled again when a search reaches it, so without this the units of squares no search reaches
+	 * any more stayed held long after they died: hundreds of units in a long game, and in its saves.
+	 */
+	private void release() {
+		for (int i = 0; i < this.filledCount; i++) {
+			final Bucket bucket = this.buckets[this.filled[i]];
+			if (bucket.count > 0) {
+				java.util.Arrays.fill(bucket.units, 0, bucket.count, null);
+				bucket.count = 0;
+			}
+		}
+		this.filledCount = 0;
 	}
 
 	/** Whether a unit other than the two given stands where a footprint at the point would be blocked by it. */
@@ -104,6 +124,10 @@ final class FootprintUnits {
 		}
 		if (bucket.stamp != this.stamp) {
 			fill(bucket, bucketX, bucketY);
+			if (this.filledCount == this.filled.length) {
+				this.filled = java.util.Arrays.copyOf(this.filled, this.filledCount * 2);
+			}
+			this.filled[this.filledCount++] = slot;
 		}
 		final int cells = this.footprintCells;
 		final int firstX = this.grid.getFootprintCellX(x, cells);
@@ -160,7 +184,12 @@ final class FootprintUnits {
 				continue;
 			}
 			final int n = bucket.count++;
-			if (n == bucket.units.length) {
+			if (bucket.units == null) {
+				bucket.units = new CUnit[8];
+				bucket.squares = new float[32];
+				bucket.cells = new int[24];
+			}
+			else if (n == bucket.units.length) {
 				bucket.units = java.util.Arrays.copyOf(bucket.units, n * 2);
 				bucket.squares = java.util.Arrays.copyOf(bucket.squares, n * 8);
 				bucket.cells = java.util.Arrays.copyOf(bucket.cells, n * 6);

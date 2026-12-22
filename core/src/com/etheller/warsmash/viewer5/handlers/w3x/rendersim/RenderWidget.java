@@ -304,6 +304,10 @@ public interface RenderWidget {
 					this.currentlyAllowingRarityVariations = allowRarityVariations;
 					this.currentSequenceIndex = -1;
 				}
+				else if ((animationName == PrimaryTag.STAND) && (this.instance.sequence == -1)) {
+					// A new unit drawn with the model of an effect, which has no way to stand: it shows its birth once.
+					playAnimation(true, PrimaryTag.BIRTH, SequenceUtils.EMPTY, speedRatio, allowRarityVariations);
+				}
 			}
 		}
 

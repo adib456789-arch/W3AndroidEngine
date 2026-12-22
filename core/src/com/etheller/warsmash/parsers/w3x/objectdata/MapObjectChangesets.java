@@ -1,6 +1,7 @@
 package com.etheller.warsmash.parsers.w3x.objectdata;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Iterator;
 import java.util.Map.Entry;
 
@@ -91,7 +92,11 @@ final class MapObjectChangesets {
 		if (!this.dataSource.has(file)) {
 			return false;
 		}
-		try (CountingInputStream counted = new CountingInputStream(this.dataSource.getResourceAsStream(file))) {
+		final InputStream stream = this.dataSource.getResourceAsStream(file);
+		if (stream == null) {
+			throw new IOException(file + " is listed in the map but cannot be read");
+		}
+		try (CountingInputStream counted = new CountingInputStream(stream)) {
 			try {
 				changeset.load(new LittleEndianDataInputStream(counted), wts, this.inlineWTS);
 			}

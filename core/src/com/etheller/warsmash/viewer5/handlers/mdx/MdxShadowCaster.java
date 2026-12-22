@@ -322,6 +322,11 @@ public final class MdxShadowCaster {
 			if (mesh == null) {
 				batchGroup.renderShadow(instance, shader);
 				state.forget();
+				// The draw bound the model's own buffers, so a mesh is bound again before it is drawn: an HD model
+				// with a classic geoset (the gore of a corpse) has both in one instance.
+				this.skinMesh.mesh = null;
+				this.flatSkinMesh.mesh = null;
+				this.depthSkinMesh.mesh = null;
 				this.boundBoneTexture = null;
 				continue;
 			}

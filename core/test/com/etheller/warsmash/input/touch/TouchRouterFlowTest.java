@@ -39,6 +39,9 @@ class TouchRouterFlowTest {
 					: button == Input.Buttons.MIDDLE ? "M" : "?";
 		}
 
+		String lastMove;
+		String lastMoveBeforeUp;
+
 		private String keys() {
 			return VirtualModifiers.isShiftDown() ? "+shift" : "";
 		}
@@ -55,17 +58,20 @@ class TouchRouterFlowTest {
 
 		@Override
 		public boolean touchUp(final int screenX, final int screenY, final int pointer, final int button) {
+			this.lastMoveBeforeUp = this.lastMove;
 			this.calls.add("up" + name(button) + this.keys());
 			return false;
 		}
 
 		@Override
 		public boolean touchDragged(final int screenX, final int screenY, final int pointer) {
+			this.lastMove = "dragged " + screenX + "," + screenY;
 			return false;
 		}
 
 		@Override
 		public boolean mouseMoved(final int screenX, final int screenY) {
+			this.lastMove = "moved " + screenX + "," + screenY;
 			return false;
 		}
 
@@ -482,6 +488,20 @@ class TouchRouterFlowTest {
 		idle(2000);
 		assertEquals(List.of("downL", "upL"), this.screen.calls);
 		assertEquals("100,100", this.screen.points.get(0));
+	}
+
+	/** A cursor merely moved onto a unit is over that unit alone, and the box would be forgotten. */
+	@Test
+	void theBoxIsStillDrawnWhenTheFingerLifts() {
+		start(ControlScheme.TOUCH);
+		send(PointerEvent.Tool.FINGER, PointerEvent.Action.DOWN, 100, 100, 0, 1000);
+		send(PointerEvent.Tool.FINGER, PointerEvent.Action.MOVE, 160, 140, 0, 1050);
+		send(PointerEvent.Tool.FINGER, PointerEvent.Action.MOVE, 300, 260, 0, 1400);
+		send(PointerEvent.Tool.FINGER, PointerEvent.Action.UP, 300, 260, 0, 1450);
+		idle(2000);
+		assertEquals(List.of("downL", "upL"), this.screen.calls);
+		assertEquals("100,100", this.screen.points.get(0));
+		assertTrue(this.screen.lastMoveBeforeUp.startsWith("dragged "), this.screen.lastMoveBeforeUp);
 	}
 
 	@Test

@@ -10,6 +10,7 @@ import java.nio.channels.Channels;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -196,6 +197,7 @@ public class MpqDataSource implements DataSource {
 		}
 	}
 
+	/** Empty when the archive has no listfile, as protected maps do not. */
 	@Override
 	public Collection<String> getListfile() {
 		final ArchivedFile listfileContents;
@@ -204,7 +206,7 @@ public class MpqDataSource implements DataSource {
 		}
 		catch (final MPQException exc) {
 			if (exc.getMessage().equals("lookup not found")) {
-				return null;
+				return Collections.emptySet();
 			}
 			throw new RuntimeException(exc);
 		}
@@ -220,7 +222,7 @@ public class MpqDataSource implements DataSource {
 			// The game finds every file by its name and never reads the listfile; protected maps store one that does
 			// not unpack. Without it the archive is one with no listfile.
 			Log.warn("The (listfile) of an archive does not read: " + exc.getMessage());
-			return null;
+			return Collections.emptySet();
 		}
 		return listfile;
 	}

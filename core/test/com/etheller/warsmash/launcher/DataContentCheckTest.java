@@ -1,5 +1,7 @@
 package com.etheller.warsmash.launcher;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.ByteArrayInputStream;
@@ -242,5 +244,16 @@ class DataContentCheckTest {
 	@Test
 	void anInstalledGameIsNotOpened() {
 		assertEquals(Collections.emptyList(), DataContentCheck.check(DataFolderCheck.Kind.CASC, this.temp));
+	}
+
+	@Test
+	void aZoneOfACampaignHubIsNoCustomGame() {
+		final java.util.Set<String> hubs = new java.util.HashSet<>();
+		hubs.add("maps\\frozenthrone\\campaign\\orcx01.w3x");
+		assertTrue(DataContentCheck.isCampaignZone(hubs, "maps/frozenthrone/campaign/orcx01_02.w3x"));
+		assertTrue(DataContentCheck.isCampaignZone(hubs, "Maps\\FrozenThrone\\Campaign\\OrcX01_08.w3x"));
+		assertFalse(DataContentCheck.isCampaignZone(hubs, "maps/frozenthrone/campaign/orcx01.w3x"));
+		assertFalse(DataContentCheck.isCampaignZone(hubs, "maps/custom/orcx02_02.w3x"));
+		assertFalse(DataContentCheck.isCampaignZone(hubs, "maps/custom/arena_v2.w3x"));
 	}
 }

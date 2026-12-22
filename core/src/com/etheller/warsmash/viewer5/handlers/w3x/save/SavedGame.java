@@ -28,6 +28,7 @@ import com.etheller.interpreter.ast.execution.JassThread;
 import com.etheller.interpreter.ast.scope.GlobalScope;
 import com.etheller.interpreter.ast.scope.GlobalScopeAssignable;
 import com.etheller.interpreter.ast.value.CodeJassValue;
+import com.etheller.warsmash.launcher.MapFiles;
 import com.etheller.warsmash.launcher.ProjectInfo;
 import com.etheller.warsmash.parsers.jass.FrameNatives;
 import com.etheller.warsmash.parsers.jass.Jass2;
@@ -183,7 +184,7 @@ public final class SavedGame {
 			}
 			final Header header = new Header();
 			header.formatVersion = version;
-			header.mapFile = in.readUTF();
+			header.mapFile = MapFiles.dataName(in.readUTF());
 			header.localPlayerIndex = in.readInt();
 			header.gameTime = in.readFloat();
 			if (version >= 5) {
@@ -478,16 +479,17 @@ public final class SavedGame {
 			return new Checked(Loadability.DAMAGED, null);
 		}
 		final Header header;
-		final byte[] table;
+		final byte[] tableBytes;
 		try (DataInputStream in = new DataInputStream(new BufferedInputStream(file.read()))) {
 			header = Header.read(in);
-			final byte[] tableBytes = readBlock(in, file.length());
-			table = gunzipFully(tableBytes);
+			tableBytes = readBlock(in, file.length());
+			checkIntact(tableBytes);
 		}
 		catch (final IOException | RuntimeException e) {
 			return new Checked(Loadability.DAMAGED, null);
 		}
-		try {
+		// Unpacked a piece at a time: a running game may have no room for the whole table.
+		try (DataInputStream table = gunzip(tableBytes)) {
 			SavedObjectGraph.checkClassesMatch(table, header.formatVersion);
 		}
 		catch (final IOException | RuntimeException e) {
@@ -696,6 +698,7 @@ public final class SavedGame {
 			final SavedObjectGraph.GzipPipe bodyPipe = new SavedObjectGraph.GzipPipe();
 			final SavedObjectGraph.Writer writer;
 			final SavedObjectGraph.Bytes compressedBodies;
+			simulation.getHandleIdAllocator().beginSave();
 			try {
 				bodyBytes.streamTo(bodyPipe);
 				try (SavedObjectGraph.BytesData bodies = new SavedObjectGraph.BytesData(bodyBytes)) {
@@ -706,6 +709,7 @@ public final class SavedGame {
 				compressedBodies = bodyPipe.finish();
 			}
 			finally {
+				simulation.getHandleIdAllocator().endSave();
 				bodyPipe.abort();
 			}
 			header.positions = rules.getPositions();
@@ -890,7 +894,6 @@ public final class SavedGame {
 				final long fileLength = this.file.length();
 				final byte[] tableBytes = readBlock(in, fileLength);
 				this.bodyBytes = readBlock(in, fileLength);
-				checkIntact(tableBytes);
 				checkIntact(this.bodyBytes);
 				this.table = gunzipFully(tableBytes);
 				// A save from another engine build must be refused here, while the map can still start normally.
@@ -1062,6 +1065,10 @@ public final class SavedGame {
 			}
 			for (final CTrackable trackable : simulation.getTrackables()) {
 				this.viewer.showTrackable(trackable);
+			}
+			// A save from before the simulation knew the ground type of blight has none; the map's terrain tables name it.
+			if (simulation.getTerrainData().getBlightGroundTile() == 0) {
+				simulation.getTerrainData().setBlightGroundTile(this.viewer.terrain.getBlightGroundTile());
 			}
 			simulation.getTerrainDeformations().restore(simulation);
 			simulation.getTerrainTypeChanges().restore(simulation);

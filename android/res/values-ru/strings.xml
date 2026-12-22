@@ -294,6 +294,8 @@ Android не установит релиз поверх этой копии, т�
     <string name="update_continue">Продолжить</string>
     <string name="options_animated">Animated background</string>
     <string name="options_particles">Particle Quality</string>
+    <string name="options_fire_quality">Качество огня</string>
+    <string name="options_fire_quality_tip">Сколько огня показывают повреждённые здания; ниже — быстрее на слабых устройствах.</string>
     <string name="options_low">Низкое</string>
     <string name="options_medium">Среднее</string>
     <string name="options_high">Высокое</string>
@@ -832,6 +834,16 @@ Android не установит релиз поверх этой копии, т�
     <string name="glue_rank_gladiator">Гладиатор</string>
     <string name="glue_rank_champion">Чемпион</string>
     <string name="glue_highest_rank_label">Высший ранг</string>
+    <string name="glue_level">Уровень</string>
+    <string name="glue_unranked">Без ранга</string>
+    <string name="glue_profile_list">Список профилей</string>
+    <string name="glue_colon_wins">Победы:</string>
+    <string name="glue_colon_losses">Поражения:</string>
+    <string name="glue_colon_win_percentage">% побед:</string>
+    <string name="glue_colon_current_icon">Текущий значок:</string>
+    <string name="glue_key_select_icon">Выбрать значок</string>
+    <string name="glue_bnet_icon_tip2">Нужно побед: %d</string>
+    <string name="glue_difficulty_text">Задаёт сложность миссий кампаний.</string>
     <string name="profile_ach_chapters">Главы</string>
     <string name="profile_ach_none">В этих данных игры нет достижений.</string>
     <string name="profile_ach_wins">%1$s: %2$d побед</string>

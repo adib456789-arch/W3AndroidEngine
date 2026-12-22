@@ -55,6 +55,9 @@ public class RenderUnitTypeData extends RenderWidgetTypeData<RenderUnitType> {
 	public static final String ATTACHMENT_ANIM_PROPS = "Attachmentanimprops"; // replaced from 'uaap'
 	private static final String BLEND_TIME = "blend"; // replaced from 'uble'
 	private static final String UNIT_SELECT_HEIGHT = "selZ"; // replaced from 'uslz'
+	private static final String IS_BUILDING = "isbldg"; // replaced from 'ubdg'
+	private static final String CLASSIFICATION = "type"; // replaced from 'utyp'
+	private static final String RACE = "race"; // replaced from 'urac'
 
 	/** Set (-D or an automated run's extra) to keep every model, as before models were let go. */
 	public static final String KEEP_MODELS_PROPERTY = "warsmash.keepmodels";
@@ -384,6 +387,8 @@ public class RenderUnitTypeData extends RenderWidgetTypeData<RenderUnitType> {
 				uberSplatTexturePath, uberSplatScaleValue, requiredAnimationNamesForAttachments, requiredAnimationNames,
 				renderShadowType, soundset, new Vector3(red, green, blue), selectScale, selectHeight,
 				orientationInterpolation, blendTime);
+		made[0].setFireArts(UnitFire.artsOf(row.getFieldAsBoolean(IS_BUILDING, 0), row.getField(CLASSIFICATION),
+				row.getField(RACE)));
 		return made[0];
 	}
 

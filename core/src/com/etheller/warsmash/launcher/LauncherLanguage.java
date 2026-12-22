@@ -1,9 +1,11 @@
 package com.etheller.warsmash.launcher;
 
+import java.io.File;
 import java.util.Locale;
 
 import com.etheller.warsmash.datasources.GameLanguage;
 import com.etheller.warsmash.units.DataTable;
+import com.etheller.warsmash.units.Element;
 
 /**
  * The language of the launcher's own texts: the player's choice among the languages the game is made in, English
@@ -88,13 +90,26 @@ public final class LauncherLanguage {
 
 	/** Notes the language the game data of a configuration is read in, whose glue strings the launcher shows. */
 	public static void useData(final DataTable ini) {
-		final String language = ini == null ? "" : GameLanguage.effective(ini);
-		dataLanguage = language.isEmpty() ? ENGLISH : language;
+		dataLanguage = ini == null ? ENGLISH : languageOf(ini);
 	}
 
 	/**
-	 * Whether the game data's glue strings are in the launcher's language. When they are not, the launcher words its
-	 * own buttons and labels in its language; the names of campaigns, missions and maps stay the data's.
+	 * The language the data is read in: the chosen one, else the one its folder says it was made in; empty for a
+	 * folder that does not say, as its paths alone look the same in every language.
+	 */
+	private static String languageOf(final DataTable ini) {
+		final Element sources = ini.get("DataSources");
+		if (!GameLanguage.configured(ini).isEmpty() || (sources == null)
+				|| !"Folder".equalsIgnoreCase(sources.getField("Type00"))) {
+			return GameLanguage.effective(ini);
+		}
+		final File folder = new File(sources.getField("Path00").replace("\"", ""));
+		return GameLanguage.canonical(DataFolderCheck.locale(DataFolderCheck.detect(folder), folder));
+	}
+
+	/**
+	 * Whether the game data's glue strings are known to be in the launcher's language. When they are not, the launcher
+	 * words its own buttons and labels in its language; the names of campaigns, missions and maps stay the data's.
 	 */
 	public static boolean dataSpeaksLauncherLanguage() {
 		return current.equals(dataLanguage);

@@ -45,7 +45,8 @@ public final class GlueText {
 			"COLOR_PURPLE", "COLOR_YELLOW", "COLOR_ORANGE", "COLOR_GREEN", "COLOR_PINK", "COLOR_GRAY",
 			"COLOR_LIGHT_BLUE", "COLOR_DARK_GREEN", "COLOR_BROWN", "COLOR_MAROON", "COLOR_NAVY", "COLOR_TURQUOISE",
 			"COLOR_VIOLET", "COLOR_WHEAT", "COLOR_PEACH", "COLOR_MINT", "COLOR_LAVENDER", "COLOR_COAL", "COLOR_SNOW",
-			"COLOR_EMERALD", "COLOR_PEANUT"));
+			"COLOR_EMERALD", "COLOR_PEANUT", "LEVEL", "UNRANKED", "PROFILE_LIST", "COLON_WINS", "COLON_LOSSES",
+			"COLON_WIN_PERCENTAGE", "COLON_CURRENT_ICON", "KEY_SELECT_ICON", "BNET_ICON_TIP2", "DIFFICULTY_TEXT"));
 	private static final Pattern STRING_LINE = Pattern.compile("^\\s*([A-Za-z0-9_]+)\\s+\"(.*)\"\\s*,?\\s*$");
 
 	/** A piece of text in one colour; colour 0 is the text's own colour. */
@@ -123,15 +124,28 @@ public final class GlueText {
 
 	/**
 	 * The text the launcher shows for a glue string: the game data's, else the launcher's own; the launcher's own also
-	 * for the words it has in every language (its buttons and labels) when the data is in another language than the
-	 * launcher. Campaign, mission and map texts are always the data's.
+	 * wherever it has one when the data is in another language than the launcher. Campaign, mission and map texts are
+	 * always the data's.
 	 */
 	public static String shown(final String key, final String dataText, final String ownText) {
-		if ((dataText == null)
-				|| (!LauncherLanguage.dataSpeaksLauncherLanguage() && OWN_KEYS.contains(key.toUpperCase(Locale.ROOT)))) {
+		if (dataText == null) {
 			return ownText;
 		}
-		return dataText;
+		if (LauncherLanguage.dataSpeaksLauncherLanguage() || (ownText == null) || ownText.isEmpty()
+				|| (ownText.equals(key) && !OWN_KEYS.contains(key))
+				|| key.toUpperCase(Locale.ROOT).startsWith(CAMPAIGN_PREFIX)) {
+			return dataText;
+		}
+		// The same words: the data's also carry the colour of their shortcut.
+		return plain(dataText).equals(ownText) ? dataText : ownText;
+	}
+
+	/**
+	 * A text of the data that the launcher has no translation of but can do without; null when the data is in another
+	 * language than the launcher.
+	 */
+	public static String inLauncherLanguage(final String dataText) {
+		return LauncherLanguage.dataSpeaksLauncherLanguage() ? dataText : null;
 	}
 
 	/**

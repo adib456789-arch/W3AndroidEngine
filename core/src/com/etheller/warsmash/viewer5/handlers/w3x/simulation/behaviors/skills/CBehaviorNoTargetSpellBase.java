@@ -189,7 +189,6 @@ public class CBehaviorNoTargetSpellBase implements CBehavior {
 	/** The effect at the cast point, then a channel tick; a behavior to switch to, or null. */
 	private CBehavior effect(final CSimulation simulation) {
 		boolean wasEffectDone = this.doneEffect;
-		boolean wasChanneling = this.channeling;
 		if (!wasEffectDone) {
 			this.doneEffect = true;
 			final int manaCost = CReleaseCheats.manaCost(simulation, this.unit, this.ability.getManaCost());
@@ -216,8 +215,15 @@ public class CBehaviorNoTargetSpellBase implements CBehavior {
 			}
 		}
 		this.channeled |= this.channeling;
-		this.channeling = this.channeling && this.ability.doChannelTick(simulation, this.unit, null);
-		if (wasEffectDone && wasChanneling && !this.channeling) {
+		if (!wasEffectDone && this.channeling
+				&& ((this.unit.getCurrentBehavior() != this) || this.unit.isDead())) {
+			// The effect or what a script did on it took the caster out of this cast before it was channelling.
+			checkEndChannel(simulation, true);
+			return this.unit.getCurrentBehavior();
+		}
+		final boolean wasChanneling = this.channeling;
+		this.channeling = wasChanneling && this.ability.doChannelTick(simulation, this.unit, null);
+		if (wasChanneling && !this.channeling) {
 			endChannel(simulation, false);
 		}
 		return null;
@@ -245,9 +251,8 @@ public class CBehaviorNoTargetSpellBase implements CBehavior {
 		if (this.backswing != null) {
 			this.backswing.cancel(game);
 		}
-		if (this.doneEffect && this.channeling) {
-			this.channeling = false;
-			endChannel(game, interrupted);
+		if (this.doneEffect) {
+			checkEndChannel(game, interrupted);
 		}
 		if (this.castEventsFired) {
 			this.castEventsFired = false;
@@ -256,6 +261,13 @@ public class CBehaviorNoTargetSpellBase implements CBehavior {
 				finishCastAnimation();
 			}
 			this.unit.fireSpellEvents(game, JassGameEventsWar3.EVENT_UNIT_SPELL_ENDCAST, this.ability, null);
+		}
+	}
+
+	private void checkEndChannel(final CSimulation game, final boolean interrupted) {
+		if (this.channeling) {
+			this.channeling = false;
+			endChannel(game, interrupted);
 		}
 	}
 

@@ -1,6 +1,7 @@
 package com.etheller.warsmash.viewer5.handlers.mdx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.CharBuffer;
@@ -63,5 +64,15 @@ class PickGridTest {
 			}
 		}
 		assertTrue(hits > 1000);
+	}
+
+	@Test
+	void aRayHardlyTiltedLeavesItsCellOnTheWayDown() {
+		final Vector3 origin = new Vector3(0, 0, 4096);
+		assertTrue(CollisionShape.staysInItsCell(origin, new Vector3(0, 0, -1)));
+		assertTrue(CollisionShape.staysInItsCell(origin, new Vector3(0, 0, -8192)));
+		// a third of a degree: 20 units aside by the time it is down
+		assertFalse(CollisionShape.staysInItsCell(origin, new Vector3(0.005f, 0, -1)));
+		assertFalse(CollisionShape.staysInItsCell(origin, new Vector3(0, 41, -8192)));
 	}
 }

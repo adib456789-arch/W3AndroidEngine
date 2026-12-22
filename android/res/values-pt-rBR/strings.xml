@@ -294,6 +294,8 @@ O Android não instalará a versão oficial sobre esta cópia, pois ela é assin
     <string name="update_continue">Continuar</string>
     <string name="options_animated">Animated background</string>
     <string name="options_particles">Particle Quality</string>
+    <string name="options_fire_quality">Qualidade do fogo</string>
+    <string name="options_fire_quality_tip">Quanto fogo os edifícios danificados mostram; menor é mais rápido em dispositivos mais fracos.</string>
     <string name="options_low">Baixa</string>
     <string name="options_medium">Média</string>
     <string name="options_high">Alta</string>
@@ -832,6 +834,16 @@ O Android não instalará a versão oficial sobre esta cópia, pois ela é assin
     <string name="glue_rank_gladiator">Gladiador</string>
     <string name="glue_rank_champion">Campeão</string>
     <string name="glue_highest_rank_label">Maior classificação</string>
+    <string name="glue_level">Nível</string>
+    <string name="glue_unranked">Sem classificação</string>
+    <string name="glue_profile_list">Lista de perfis</string>
+    <string name="glue_colon_wins">Vitórias:</string>
+    <string name="glue_colon_losses">Derrotas:</string>
+    <string name="glue_colon_win_percentage">% de vitórias:</string>
+    <string name="glue_colon_current_icon">Ícone atual:</string>
+    <string name="glue_key_select_icon">Selecionar ícone</string>
+    <string name="glue_bnet_icon_tip2">Vitórias necessárias: %d</string>
+    <string name="glue_difficulty_text">Define a dificuldade das missões das campanhas.</string>
     <string name="profile_ach_chapters">Capítulos</string>
     <string name="profile_ach_none">Estes dados do jogo não têm conquistas.</string>
     <string name="profile_ach_wins">%1$s: %2$d vitórias</string>

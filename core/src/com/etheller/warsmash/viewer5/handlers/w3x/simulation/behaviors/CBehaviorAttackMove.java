@@ -68,7 +68,9 @@ public class CBehaviorAttackMove implements CRangedBehavior {
 		this.orderTime = -1;
 		final int tick = simulation.getGameTurnTick();
 		this.justAutoAttacked = false;
-		if ((tick >= this.nextScanTick) && this.unit.hasMadeFirstLook(tick)) {
+		// Measured on 1.29: a unit under Wind Walk walks past the enemies to the point.
+		if ((tick >= this.nextScanTick) && this.unit.isAttackingByItself() && this.unit.hasMadeFirstLook(tick)
+				&& !this.unit.isIdleLookHeld(tick)) {
 			this.nextScanTick = tick + SCAN_TICKS;
 			this.justAutoAttacked = this.unit.autoAcquireAttackTargets(simulation, false);
 		}

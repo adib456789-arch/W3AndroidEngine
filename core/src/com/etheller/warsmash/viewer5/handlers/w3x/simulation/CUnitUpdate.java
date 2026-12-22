@@ -213,7 +213,7 @@ final class CUnitUpdate {
 						self.death.deathTurnTick = gameTurnTick;
 					}
 				} else if (!self.death.boneCorpse) {
-					if (game.getGameTurnTick() > (self.death.deathTurnTick
+					if (!self.death.isDecayHeld() && game.getGameTurnTick() > (self.death.deathTurnTick
 							+ CTimer.wholeSteps(decayTime(self, game, game.getGameplayConstants().getDecayTime())))) {
 						self.death.boneCorpse = true;
 						self.death.deathTurnTick = gameTurnTick;
@@ -222,7 +222,7 @@ final class CUnitUpdate {
 							game.getWorldCollision().addUnit(self);
 						}
 					}
-				} else if (!self.death.lastingCorpse && game.getGameTurnTick() > (self.death.deathTurnTick
+				} else if (!self.death.isDecayHeld() && game.getGameTurnTick() > (self.death.deathTurnTick
 						+ CTimer.wholeSteps(decayTime(self, game, self.getEndingDecayTime(game))))) {
 					if (self.unitType.isHero()) {
 						if (!self.getHeroData().isAwaitingRevive()) {
@@ -506,8 +506,15 @@ final class CUnitUpdate {
 					self.stats.lifeAfterRegen = self.life;
 					self.stats.manaRegenGiven = self.stats.mana - manaBeforeRegen;
 					self.stats.manaAfterRegen = self.stats.mana;
-					if (!self.hidden && game.castsSpellsByItself(self.playerIndex)) {
+					if (!self.hidden && game.castsSpellsByItself(self.playerIndex)
+							&& !game.isNeutralAggressive(self.playerIndex)) {
+						game.getHarmfulAreas().stepOut(game, self);
+					}
+					if (!self.hidden && game.castsCreepSpells(self.playerIndex)) {
 						self.tryCreepCast(game);
+					}
+					else {
+						game.getComputerCasting().think(game, self);
 					}
 					// Autocast spells (Heal, Slow, Frenzy) are also cast in the middle of a fight, not only by idle units;
 					// they go by the same 3 s rescan as an idle caster's (1.29: a Priest attacked by an Ogre first heals

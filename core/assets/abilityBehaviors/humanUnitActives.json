@@ -323,6 +323,17 @@
 				}
 		}],
 		"onChannelTick": [{
+				"type": "if",
+				"condition": {
+					"type": "isUnitDead",
+					"unit": {
+						"type": "getAbilityTargetedUnit"
+					}
+				},
+				"thenActions": [{
+						"type": "finishChanneling"
+					}]
+			},{
 				"type": "periodicExecute",
 				"periodicActions": [{
 						"type": "damageTarget",
@@ -1022,6 +1033,15 @@
 										"dataField": "A"
 									},
 									"actions": [{
+											"type": "changeAttackActionToMovement",
+											"unit": {
+												"type": "getBuffedUnit"
+											},
+											"staysInPlace": {
+												"type": "rawBoolean",
+												"value": "true"
+											}
+										},{
 											"type": "addStateModBuff",
 											"targetUnit": {
 												"type": "getBuffedUnit"
@@ -1106,6 +1126,15 @@
 									}
 							}],
 							"elseActions": [{
+									"type": "changeAttackActionToMovement",
+									"unit": {
+										"type": "getBuffedUnit"
+									},
+									"staysInPlace": {
+										"type": "rawBoolean",
+										"value": "true"
+									}
+								},{
 									"type": "addStateModBuff",
 									"targetUnit": {
 										"type": "getBuffedUnit"
@@ -1181,6 +1210,18 @@
 							}]
 						}],
 						"onRemoveActions": [{
+									"type": "removeBehaviorChangeListener",
+									"unit": {
+										"type": "getBuffedUnit"
+									},
+									"listener": {
+										"type": "getStoredBehaviorChangeListenerByKey",
+										"key": {
+											"type": "rawString",
+											"value": "listener"
+										}
+									}
+								},{
 							"type": "if",
 							"condition": {
 								"type": "f!=0",
@@ -1351,18 +1392,6 @@
 										}
 									}
 								},{
-									"type": "removeBehaviorChangeListener",
-									"unit": {
-										"type": "getBuffedUnit"
-									},
-									"listener": {
-										"type": "getStoredBehaviorChangeListenerByKey",
-										"key": {
-											"type": "rawString",
-											"value": "listener"
-										}
-									}
-								},{
 									"type": "divideUnitAlpha",
 									"unit": {
 										"type": "getBuffedUnit"
@@ -1395,8 +1424,23 @@
 						"actions": [{
 							"type": "if",
 							"condition": {
+								"type": "and",
+								"conditions": [{
+									"type": "not",
+									"condition": {
+										"type": "isTimerActive",
+										"timer": {
+											"type": "getStoredTimerByKey",
+											"key": {
+												"type": "rawString",
+												"value": "fadeTimer"
+											}
+										}
+									}
+								},{
 								"type": "isNewBehaviorCategoryInList",
 								"list": ["ATTACK","SPELL","BUILD"]
+							}]
 							},
 							"thenActions": [{
 								"type": "removeBuff",
@@ -1535,212 +1579,22 @@
 							}
 						},
 						"onAddActions": [{
-							"type": "if",
-							"condition": {
-								"type": "f!=0",
-								"value": {
-									"type": "getAbilityDataAsFloat",
-									"dataField": "A"
-								}
-							},
-							"thenActions": [{
-									"type": "createTimer",
-									"timeout": {
-										"type": "getAbilityDataAsFloat",
-										"dataField": "A"
-									},
-									"actions": [{
-											"type": "addStateModBuff",
-											"targetUnit": {
-												"type": "getBuffedUnit"
-											},
-											"buff": {
-												"type": "getStoredStateModBuffByKey",
-												"key": {
-													"type": "rawString",
-													"value": "invisBuff"
-												},
-												"instanceValue": {
-													"type": "rawBoolean",
-													"value": "false"
-												}
-											}
-										},{
-											"type": "addStateModBuff",
-											"targetUnit": {
-												"type": "getBuffedUnit"
-											},
-											"buff": {
-												"type": "getStoredStateModBuffByKey",
-												"key": {
-													"type": "rawString",
-													"value": "datkBuff"
-												},
-												"instanceValue": {
-													"type": "rawBoolean",
-													"value": "false"
-												}
-											}
-										},{
-											"type": "addStateModBuff",
-											"targetUnit": {
-												"type": "getBuffedUnit"
-											},
-											"buff": {
-												"type": "getStoredStateModBuffByKey",
-												"key": {
-													"type": "rawString",
-													"value": "dcstBuff"
-												},
-												"instanceValue": {
-													"type": "rawBoolean",
-													"value": "false"
-												}
-											}
-										},{
-											"type": "addStateModBuff",
-											"targetUnit": {
-												"type": "getBuffedUnit"
-											},
-											"buff": {
-												"type": "getStoredStateModBuffByKey",
-												"key": {
-													"type": "rawString",
-													"value": "dassBuff"
-												},
-												"instanceValue": {
-													"type": "rawBoolean",
-													"value": "false"
-												}
-											}
-										},{
-											"type": "multiplyUnitAlpha",
-											"unit": {
-												"type": "getBuffedUnit"
-											},
-											"value": {
-												"type": "rawFloat",
-												"value": 0.5
-											}
-									}]
-								},{
-									"type": "storeValueLocally",
-									"key": {
-										"type": "rawString",
-										"value": "fadeTimer"
-									},
-									"valueToStore": {
-										"type": "getLastCreatedTimer"
-									}
-							}],
-							"elseActions": [{
-									"type": "addStateModBuff",
-									"targetUnit": {
-										"type": "getBuffedUnit"
-									},
-									"buff": {
-										"type": "getStoredStateModBuffByKey",
-										"key": {
-											"type": "rawString",
-											"value": "invisBuff"
-										},
-										"instanceValue": {
-											"type": "rawBoolean",
-											"value": "false"
-										}
-									}
-								},{
-									"type": "addStateModBuff",
-									"targetUnit": {
-										"type": "getBuffedUnit"
-									},
-									"buff": {
-										"type": "getStoredStateModBuffByKey",
-										"key": {
-											"type": "rawString",
-											"value": "datkBuff"
-										},
-										"instanceValue": {
-											"type": "rawBoolean",
-											"value": "false"
-										}
-									}
-								},{
-									"type": "addStateModBuff",
-									"targetUnit": {
-										"type": "getBuffedUnit"
-									},
-									"buff": {
-										"type": "getStoredStateModBuffByKey",
-										"key": {
-											"type": "rawString",
-											"value": "dcstBuff"
-										},
-										"instanceValue": {
-											"type": "rawBoolean",
-											"value": "false"
-										}
-									}
-								},{
-									"type": "addStateModBuff",
-									"targetUnit": {
-										"type": "getBuffedUnit"
-									},
-									"buff": {
-										"type": "getStoredStateModBuffByKey",
-										"key": {
-											"type": "rawString",
-											"value": "dassBuff"
-										},
-										"instanceValue": {
-											"type": "rawBoolean",
-											"value": "false"
-										}
-									}
-								},{
-									"type": "multiplyUnitAlpha",
-									"unit": {
-										"type": "getBuffedUnit"
-									},
-									"value": {
-										"type": "rawFloat",
-										"value": 0.5
-									}
-							}]
-						}],
-						"onRemoveActions": [{
-							"type": "if",
-							"condition": {
-								"type": "f!=0",
-								"value": {
-									"type": "getAbilityDataAsFloat",
-									"dataField": "A"
-								}
-							},
-							"thenActions": [{
-								"type": "if",
-								"condition": {
-									"type": "isTimerActive",
-									"timer": {
-										"type": "getStoredTimerByKey",
-										"key": {
-											"type": "rawString",
-											"value": "fadeTimer"
-										}
-									}
+								"type": "createTimer",
+								"timeout": {
+									"type": "rawFloat",
+									"value": 2.0
 								},
-								"thenActions": [{
-									"type": "removeTimer",
-									"timer": {
-										"type": "getStoredTimerByKey",
-										"key": {
-											"type": "rawString",
-											"value": "fadeTimer"
+								"actions": [{
+										"type": "changeAttackActionToMovement",
+										"unit": {
+											"type": "getBuffedUnit"
+										},
+										"staysInPlace": {
+											"type": "rawBoolean",
+											"value": "true"
 										}
-									}
-								}],
-								"elseActions": [{
-										"type": "removeStateModBuff",
+									},{
+										"type": "addStateModBuff",
 										"targetUnit": {
 											"type": "getBuffedUnit"
 										},
@@ -1756,7 +1610,7 @@
 											}
 										}
 									},{
-										"type": "removeStateModBuff",
+										"type": "addStateModBuff",
 										"targetUnit": {
 											"type": "getBuffedUnit"
 										},
@@ -1772,7 +1626,7 @@
 											}
 										}
 									},{
-										"type": "removeStateModBuff",
+										"type": "addStateModBuff",
 										"targetUnit": {
 											"type": "getBuffedUnit"
 										},
@@ -1788,7 +1642,7 @@
 											}
 										}
 									},{
-										"type": "removeStateModBuff",
+										"type": "addStateModBuff",
 										"targetUnit": {
 											"type": "getBuffedUnit"
 										},
@@ -1804,7 +1658,7 @@
 											}
 										}
 									},{
-										"type": "divideUnitAlpha",
+										"type": "multiplyUnitAlpha",
 										"unit": {
 											"type": "getBuffedUnit"
 										},
@@ -1813,6 +1667,49 @@
 											"value": 0.5
 										}
 								}]
+							},{
+								"type": "storeValueLocally",
+								"key": {
+									"type": "rawString",
+									"value": "fadeTimer"
+								},
+								"valueToStore": {
+									"type": "getLastCreatedTimer"
+								}
+						}],
+						"onRemoveActions": [{
+									"type": "removeBehaviorChangeListener",
+									"unit": {
+										"type": "getBuffedUnit"
+									},
+									"listener": {
+										"type": "getStoredBehaviorChangeListenerByKey",
+										"key": {
+											"type": "rawString",
+											"value": "listener"
+										}
+									}
+								},{
+							"type": "if",
+							"condition": {
+								"type": "isTimerActive",
+								"timer": {
+									"type": "getStoredTimerByKey",
+									"key": {
+										"type": "rawString",
+										"value": "fadeTimer"
+									}
+								}
+							},
+							"thenActions": [{
+								"type": "removeTimer",
+								"timer": {
+									"type": "getStoredTimerByKey",
+									"key": {
+										"type": "rawString",
+										"value": "fadeTimer"
+									}
+								}
 							}],
 							"elseActions": [{
 									"type": "removeStateModBuff",
@@ -1876,18 +1773,6 @@
 										"instanceValue": {
 											"type": "rawBoolean",
 											"value": "false"
-										}
-									}
-								},{
-									"type": "removeBehaviorChangeListener",
-									"unit": {
-										"type": "getBuffedUnit"
-									},
-									"listener": {
-										"type": "getStoredBehaviorChangeListenerByKey",
-										"key": {
-											"type": "rawString",
-											"value": "listener"
 										}
 									}
 								},{
@@ -1923,8 +1808,23 @@
 						"actions": [{
 							"type": "if",
 							"condition": {
+								"type": "and",
+								"conditions": [{
+									"type": "not",
+									"condition": {
+										"type": "isTimerActive",
+										"timer": {
+											"type": "getStoredTimerByKey",
+											"key": {
+												"type": "rawString",
+												"value": "fadeTimer"
+											}
+										}
+									}
+								},{
 								"type": "isNewBehaviorCategoryInList",
 								"list": ["ATTACK","SPELL","BUILD"]
+							}]
 							},
 							"thenActions": [{
 								"type": "removeBuff",

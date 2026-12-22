@@ -294,6 +294,8 @@ Android non installerà la release sopra questa copia, perché è firmata con un
     <string name="update_continue">Continua</string>
     <string name="options_animated">Animated background</string>
     <string name="options_particles">Particle Quality</string>
+    <string name="options_fire_quality">Qualità del fuoco</string>
+    <string name="options_fire_quality_tip">Quanto fuoco mostrano gli edifici danneggiati; più basso è più veloce sui dispositivi meno potenti.</string>
     <string name="options_low">Basso</string>
     <string name="options_medium">Medio</string>
     <string name="options_high">Alto</string>
@@ -832,6 +834,16 @@ Android non installerà la release sopra questa copia, perché è firmata con un
     <string name="glue_rank_gladiator">Gladiatore</string>
     <string name="glue_rank_champion">Campione</string>
     <string name="glue_highest_rank_label">Grado più alto</string>
+    <string name="glue_level">Livello</string>
+    <string name="glue_unranked">Senza grado</string>
+    <string name="glue_profile_list">Elenco profili</string>
+    <string name="glue_colon_wins">Vittorie:</string>
+    <string name="glue_colon_losses">Sconfitte:</string>
+    <string name="glue_colon_win_percentage">% di vittorie:</string>
+    <string name="glue_colon_current_icon">Icona attuale:</string>
+    <string name="glue_key_select_icon">Seleziona icona</string>
+    <string name="glue_bnet_icon_tip2">Vittorie necessarie: %d</string>
+    <string name="glue_difficulty_text">Imposta la difficoltà delle missioni delle campagne.</string>
     <string name="profile_ach_chapters">Capitoli</string>
     <string name="profile_ach_none">Questi dati di gioco non contengono imprese.</string>
     <string name="profile_ach_wins">%1$s: %2$d vittorie</string>

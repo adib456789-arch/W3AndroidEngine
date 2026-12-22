@@ -56,6 +56,11 @@ final class CUnitAcquisition {
 	// at once. Changing the acquisition range does not.
 	static final int IDLE_ACQUIRE_SCAN_TICKS = CTimer.wholeSteps(0.5f);
 
+	// Measured (1.29): a unit that takes a target it finds no way to at all takes the next one about a second later,
+	// half of it spent on the attempt, which ends at once here.
+	static final int NO_WAY_LOOK_TICKS = CTimer.wholeSteps(0.8f);
+	private static final int HELD_LOOK_IN_RANGE_TICKS = 3;
+
 	// Measured (1.29): a creep thinks of its spells when it starts a fight, then once a second while it lasts
 	// (Rain of Fire at once, Animate Dead and Devour about a second later once the attackers reach it).
 	static final int CREEP_CAST_INTERVAL_TICKS = CTimer.wholeSteps(1.0f);
@@ -104,7 +109,56 @@ final class CUnitAcquisition {
 		if (due) {
 			self.acquisition.nextIdleAcquireScanTick = tick + IDLE_ACQUIRE_SCAN_TICKS;
 		}
+		else if (((self.acquisition.idleLookHeldUntilTick - tick) > 0) && self.auto.autoAttack && !self.hidden
+				&& (((self.acquisition.idleLookHeldUntilTick - tick) % HELD_LOOK_IN_RANGE_TICKS) == 0)
+				&& autoAcquireAttackTargets(self, game, disableMove, true)) {
+			// Measured (1.29): only a target it would have to walk to waits; one within its attack range is taken at once.
+			return true;
+		}
 		return autoAcquireTargets(self, game, disableMove, due, disableMove);
+	}
+
+	// A crowd round a unit only some can stand at takes it again and again: the search, the costly part, is made anew
+	// this often while neither the unit nor its target has moved far.
+	private static final int UNREACHABLE_SEARCH_TICKS = CTimer.wholeSteps(5f);
+	private static final float UNREACHABLE_SAME_PLACE_SQUARED = 128f * 128f;
+
+	static void rememberUnreachable(final CUnit self, final CSimulation game, final CUnit target) {
+		final CUnitAcquisitionState state = self.acquisition;
+		state.unreachableUntilTick = game.getGameTurnTick() + UNREACHABLE_SEARCH_TICKS;
+		state.unreachableHandleId = target.getHandleId();
+		state.unreachableFromX = self.getX();
+		state.unreachableFromY = self.getY();
+		state.unreachableX = target.getX();
+		state.unreachableY = target.getY();
+	}
+
+	static boolean isKnownUnreachable(final CUnit self, final CSimulation game, final CUnit target) {
+		final CUnitAcquisitionState state = self.acquisition;
+		return (game.getGameTurnTick() < state.unreachableUntilTick) && (state.unreachableHandleId == target.getHandleId())
+				&& (self.distanceSquaredNoCollision(state.unreachableFromX, state.unreachableFromY) <= UNREACHABLE_SAME_PLACE_SQUARED)
+				&& (target.distanceSquaredNoCollision(state.unreachableX, state.unreachableY) <= UNREACHABLE_SAME_PLACE_SQUARED);
+	}
+
+	static boolean isIdleLookDue(final CUnit self, final CSimulation game) {
+		return game.getGameTurnTick() >= self.acquisition.nextIdleAcquireScanTick;
+	}
+
+	/** Attacks an enemy the unit can hit from where it stands, if there is one. */
+	static boolean takeTargetInReach(final CUnit self, final CSimulation game) {
+		return !self.hidden && self.auto.autoAttack && autoAcquireAttackTargets(self, game, false, true);
+	}
+
+	/** The same look of a unit on its way back from a target it lost (measured on 1.29). */
+	static void lookForTargetOnWayBack(final CUnit self, final CSimulation game) {
+		final int tick = game.getGameTurnTick();
+		if (tick < self.acquisition.nextIdleAcquireScanTick) {
+			return;
+		}
+		self.acquisition.nextIdleAcquireScanTick = tick + IDLE_ACQUIRE_SCAN_TICKS;
+		if (!self.hidden && self.auto.autoAttack) {
+			autoAcquireAttackTargets(self, game, false);
+		}
 	}
 
 	/**
@@ -112,7 +166,7 @@ final class CUnitAcquisition {
 	 * attack it; without spells, or when an enemy only comes near, it looks at its own phase.
 	 */
 	static void onAttackOrdered(final CUnit self, final CSimulation game, final CUnit attacker) {
-		if ((attacker != self) && game.castsSpellsByItself(self.playerIndex) && !self.isDead()
+		if ((attacker != self) && game.castsCreepSpells(self.playerIndex) && !self.isDead()
 				&& !game.getPlayer(self.playerIndex).hasAlliance(attacker.playerIndex, CAllianceType.PASSIVE)) {
 			for (final CAbility ability : self.abilities) {
 				if (!ability.isDisabled() && CCreepCastAbility.isCreepSpell(ability)) {
@@ -670,6 +724,9 @@ final class CUnitAcquisition {
 		/** The source already holds a target it took itself and only changes it for a better one. */
 		boolean retarget;
 
+		/** The unit walks back from a target it lost; it does not turn round again for one it just found no way to. */
+		private boolean wayBack;
+
 		AutoAttackTargetFinderEnum reset(final CSimulation game, final CUnit source,
 				final boolean disableMove, final EnumSet<CTargetType> priorityTargets, final boolean attackRangeOnly) {
 			this.game = game;
@@ -686,6 +743,7 @@ final class CUnitAcquisition {
 			this.nearestTargetRank = Integer.MIN_VALUE;
 			this.reach = 0;
 			this.minRank = Integer.MIN_VALUE;
+			this.wayBack = CUnitAggro.isReturningFromLostTarget(source);
 			return this;
 		}
 
@@ -705,13 +763,14 @@ final class CUnitAcquisition {
 				final CUnit source = this.source;
 				final CUnit target = this.nearestTarget;
 				final CBehaviorAttack attackBehavior = source.getAttackBehavior();
+				// read before the reset, which takes the walk back for the walk to the target
+				final boolean fromIdle = CUnitAggro.fightsFromItsPost(source);
 				final CBehavior reset = attackBehavior.reset(game, OrderIds.attack, this.nearestTargetAttack, target,
 						this.disableMove, CBehaviorAttackListener.DO_NOTHING);
 				// A unit that swaps the target it holds for a better one goes on without the reaction wait of a new
 				// fight: the switch follows the look by the same time whatever the look's phase.
 				final CBehavior attack = this.retarget ? reset : attackBehavior.delayFirstSwing(game, reset);
 				attackBehavior.markAutoAcquired();
-				final boolean fromIdle = CUnitAggro.isIdleForAttack(source);
 				source.beginBehavior(game, attack, true);
 				CUnitAggro.beginPostFight(source, fromIdle);
 				this.foundAnyTarget = true;
@@ -732,6 +791,11 @@ final class CUnitAcquisition {
 		@Override
 		public boolean call(final CUnit unit) {
 			if ((this.priorityTargets != null) && !isPriorityAttackTarget(unit, this.priorityTargets)) {
+				return false;
+			}
+			// A creep that gave up a target it has no way to walks home; taking it again at once would only send it home
+			// again, each time with a new search.
+			if ((this.wayBack || this.source.aggro.guarding) && isKnownUnreachable(this.source, this.game, unit)) {
 				return false;
 			}
 			if (unit.isAutoTargetable() && !unit.isHidden() && !this.source.isHidden()

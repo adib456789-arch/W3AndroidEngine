@@ -122,6 +122,14 @@ public class CAbilityPossession extends CAbilityTargetSpellBase implements Saved
 		return simulation.getGameTurnTick() < this.channelEndTick;
 	}
 
+	/** Measured on 1.29: a target that dies, is removed or is hidden breaks the channel off. */
+	@Override
+	public boolean isChannelBroken(final CUnit caster, final AbilityTarget target) {
+		final CUnit targetUnit = target.visit(AbilityTargetVisitor.UNIT);
+		return (targetUnit != null) && (targetUnit.isDead() || targetUnit.isRemovedFromGame()
+				|| targetUnit.isHidden());
+	}
+
 	@Override
 	public void doChannelEnd(final CSimulation game, final CUnit caster, final AbilityTarget target,
 			final boolean interrupted) {

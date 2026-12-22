@@ -699,11 +699,16 @@ abstract class LauncherViews {
 	/** A fact of Map Info: the gold label on the left, its value on the right; returns the value. */
 	TextView fact(final FrameLayout parent, final String label, final String value, final float x,
 			final float y, final float w, final float size) {
-		place(parent, text(LauncherKit.glueText(label), size, this.activity.art.gold()), x, y, w * 0.64f, -1);
+		final TextView name = text(LauncherKit.glueText(label), size, this.activity.art.gold());
+		final CharSequence words = name.getText();
+		final float labelW = LauncherBoard.factLabelWidth(
+				(name.getPaint().measureText(words, 0, words.length()) / this.activity.scale) + 2, w);
+		final float valueX = labelW + (size * LauncherBoard.FACT_GAP);
+		place(parent, name, x, y, labelW, -1);
 		final TextView shown = text(value, size, this.activity.art.text());
 		shown.setGravity(Gravity.END);
 		shown.setPadding(0, 0, px(8), 0);
-		place(parent, shown, x + (w * 0.3f), y, w * 0.7f, -1);
+		place(parent, shown, x + valueX, y, w - valueX, -1);
 		return shown;
 	}
 

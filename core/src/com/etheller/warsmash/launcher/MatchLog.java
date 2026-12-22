@@ -428,7 +428,7 @@ public final class MatchLog {
 				return null;
 			}
 			match.race = number(parts, columns, "race", 0);
-			match.map = value(parts, columns, "map");
+			match.map = MapFiles.dataName(value(parts, columns, "map"));
 			match.mapName = value(parts, columns, "mapName");
 			match.campaign = number(parts, columns, "campaign");
 			match.customCampaign = value(parts, columns, "customCampaign");

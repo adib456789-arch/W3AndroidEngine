@@ -31,6 +31,8 @@ public class TextTag implements CHandle {
 	private int handleId;
 	private final Vector2 screenCoordTravelOffset;
 	private float lifetime = 0;
+	@SavedTransient
+	private boolean over;
 	/** Age in game time, which the simulation counts so a script tag's id comes back at the same step everywhere. */
 	private float gameAge = 0;
 	private boolean suspended;
@@ -124,7 +126,13 @@ public class TextTag implements CHandle {
 		if (this.permanent) {
 			return false;
 		}
-		return this.lifetime > this.lifetimeDuration;
+		this.over = this.lifetime > this.lifetimeDuration;
+		return this.over;
+	}
+
+	/** Whether an update told its time is over, after which it is drawn no more. */
+	public boolean isOver() {
+		return this.over;
 	}
 
 	public Vector3 getPosition() {

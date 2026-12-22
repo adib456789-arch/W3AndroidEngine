@@ -47,6 +47,11 @@ public class CBuffTimedLife extends CBuffTimed {
 	@Override
 	protected void onBuffRemove(final CSimulation game, final CUnit unit) {
 		if (!this.replaced) {
+			if (unit.isAnimatedCorpse() && !unit.isDead()) {
+				// Measured on 1.29: a unit of Animate Dead vanishes when the spell ends, but dies like others when killed.
+				unit.setExplodesOnDeath(true);
+				unit.setExplodesOnDeathBuffId(getAlias());
+			}
 			unit.kill(game);
 		}
 	}

@@ -160,6 +160,11 @@ public abstract class CAbilitySpellBase extends AbstractGenericSingleIconNoSmart
 		return false;
 	}
 
+	/** Whether the channel is broken off, so that it ends as a stopped one does, without the finish event. */
+	public boolean isChannelBroken(final CUnit caster, final AbilityTarget target) {
+		return false;
+	}
+
 	public void doChannelEnd(final CSimulation game, final CUnit unit, final AbilityTarget target,
 			final boolean interrupted) {
 	}

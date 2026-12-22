@@ -62,7 +62,7 @@ class SavedFieldAuditTest {
 			// Which regions a unit is in decides which enter and leave events fire after the load; the pending ones
 			// fire on a later tick.
 			"CUnit#containingRegions", "CUnit#priorContainingRegions", "CUnit#pendingRegionEvents",
-			"CUnit#regionEventsDeferred", "CUnit#deadScriptLife",
+			"CUnit#regionEventsDeferred", "CUnit#deadScriptLife", "CUnit#deadScriptLifeTurnTick",
 			// Listener sets the simulation itself subscribes to (abilities, upgrades); the interface's own
 			// listeners are dropped from them and subscribe again after a load, see restoreInterfaceState.
 			"CUnit#stateListenersUpdates", "CUnit#stateNotifier", "players.CPlayer#stateNotifier",

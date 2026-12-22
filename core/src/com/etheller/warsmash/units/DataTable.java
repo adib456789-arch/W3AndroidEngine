@@ -45,6 +45,10 @@ public class DataTable implements ObjectData {
 		}
 	}
 
+	void retainRows(final Set<StringKey> ids) {
+		this.dataTable.keySet().retainAll(ids);
+	}
+
 	@Override
 	public Set<String> keySet() {
 		final Set<String> outputKeySet = new HashSet<>();

@@ -14,6 +14,7 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.time
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.timer.AltitudeAdjustmentTimer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.timer.DelayInstantTransformationTimer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.timer.DelayTimerTimer;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.timer.EndFormTimer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.timer.ManaDepletedCheckTimer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.timer.TransformationMorphAnimationTimer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.CAbstractRangedBehavior;
@@ -41,6 +42,7 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.build.CBe
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.build.CBehaviorUndeadBuild;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.cargohold.CBehaviorBoard;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.cargohold.CBehaviorDrop;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.cargohold.CBehaviorDropCorpses;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.cargohold.CBehaviorLoad;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.harvest.CBehaviorAcolyteHarvest;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.harvest.CBehaviorHarvest;
@@ -104,6 +106,7 @@ final class SimulationTypeCodes {
 		add(CBehaviorBoardTransport.class, "BehaviorBoardTransport");
 		add(CBehaviorCarrionSwarmDummy.class, "BehaviorCarrionSwarmDummy");
 		add(CBehaviorDrop.class, "BehaviorDrop");
+		add(CBehaviorDropCorpses.class, "BehaviorDropCorpses");
 		add(CBehaviorDropItem.class, "BehaviorDropItem");
 		add(CBehaviorFinishTransformation.class, "BehaviorFinishTransformation");
 		add(CBehaviorFollow.class, "BehaviorFollow");
@@ -161,6 +164,7 @@ final class SimulationTypeCodes {
 		add(AltitudeAdjustmentTimer.class, "AltitudeAdjustmentTimer");
 		add(DelayInstantTransformationTimer.class, "DelayInstantTransformationTimer");
 		add(DelayTimerTimer.class, "DelayTimerTimer");
+		add(EndFormTimer.class, "EndFormTimer");
 		add(ManaDepletedCheckTimer.class, "ManaDepletedCheckTimer");
 		add(TransformationMorphAnimationTimer.class, "TransformationMorphAnimationTimer");
 		add(ABGroupEffect.class, "ABGroupEffect");

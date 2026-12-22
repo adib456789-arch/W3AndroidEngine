@@ -1317,6 +1317,9 @@ final class MeleeUIInfoPanel {
 				}
 			}
 		}
+		else {
+			this.ui.commands.clearInventory();
+		}
 		this.ui.commands.clearAndRepopulateCommandCard();
 		updateBuildTimeIndicators();
 	}
@@ -1458,22 +1461,12 @@ final class MeleeUIInfoPanel {
 	}
 
 	public void hideStateChanged() {
-		final UnitDetailsModel d = selectedDetails();
-		if (d == null) {
-			return;
-		}
-		if (d.hidden || !d.visibleToLocal) {
-			if (d.paused || !d.controlShared) {
-				// use "not controllable or paused" as a proxy for whether to unselect a hidden
-				// unit. this tries to mimic the behavior on War3 that workers inside buildings,
-				// and units with 0 vision radius who walk into the fog of war, remain selected
-				this.ui.runSimulationDriven(this::removeSubGroupHighlightSelectedUnitFromSelection);
-			}
-
+		if ((this.ui.selectedUnit != null) && this.ui.unitView.leavesSelection(this.ui.selectedUnit)) {
+			this.ui.runSimulationDriven(this::removeSubGroupHighlightSelectedUnitFromSelection);
 		}
 	}
 
-	private void removeSubGroupHighlightSelectedUnitFromSelection() {
+	void removeSubGroupHighlightSelectedUnitFromSelection() {
 		final RenderUnit preferredSelectionReplacement = this.ui.selectedUnit.getPreferredSelectionReplacement();
 		final List<RenderWidget> newSelection;
 		newSelection = new ArrayList<>(this.ui.selectedUnits);

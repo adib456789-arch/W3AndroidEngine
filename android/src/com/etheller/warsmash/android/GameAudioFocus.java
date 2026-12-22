@@ -48,6 +48,27 @@ final class GameAudioFocus implements AudioManager.OnAudioFocusChangeListener {
 		return this.lost;
 	}
 
+	/**
+	 * A player who touches the game wants it to sound: when the focus was lost (another player took it for good, or a
+	 * call or alarm that has ended without handing it back), asks for it again and plays on once it is granted. While
+	 * something holds it that the system will not take from (a call), the request fails and the game stays silent.
+	 *
+	 * @return whether the game plays again
+	 */
+	boolean regain() {
+		if (!this.lost || (this.manager == null)) {
+			return false;
+		}
+		this.held = this.manager.requestAudioFocus(this.request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+		if (!this.held) {
+			return false;
+		}
+		this.lost = false;
+		PreparedMusic.resumeAll();
+		PooledSounds.resumeAll();
+		return true;
+	}
+
 	@Override
 	public void onAudioFocusChange(final int change) {
 		switch (change) {

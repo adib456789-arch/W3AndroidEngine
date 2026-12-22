@@ -266,6 +266,31 @@ class SavedObjectGraphTest {
 		return all.toByteArray();
 	}
 
+	/** The table of written objects grows several times on the way, and starts at its full size the second time. */
+	@Test
+	public void manyObjectsKeepTheirIdentityAndTheirBytes() throws IOException {
+		final List<Object> root = new ArrayList<>();
+		for (int i = 0; i < 120_000; i++) {
+			final External[] pair = new External[0];
+			root.add(pair);
+			if ((i % 3) == 0) {
+				root.add(root.get(i / 2));
+			}
+		}
+		final byte[] first = bytes(root, new Rules());
+		assertArrayEquals(first, bytes(root, new Rules()));
+		final List<?> read = (List<?>) roundTrip(root, new Rules(), new Rules());
+		assertEquals(root.size(), read.size());
+		final Map<Object, Object> readOf = new IdentityHashMap<>();
+		final Map<Object, Object> writtenOf = new IdentityHashMap<>();
+		for (int i = 0; i < root.size(); i++) {
+			final Object known = readOf.putIfAbsent(root.get(i), read.get(i));
+			assertTrue((known == null) || (known == read.get(i)));
+			final Object written = writtenOf.putIfAbsent(read.get(i), root.get(i));
+			assertTrue((written == null) || (written == root.get(i)));
+		}
+	}
+
 	private static Thing sample(final External external) {
 		final Thing thing = new Thing();
 		thing.baseValue = -7;

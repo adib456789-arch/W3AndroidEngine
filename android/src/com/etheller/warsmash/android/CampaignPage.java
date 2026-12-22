@@ -65,13 +65,18 @@ final class CampaignPage extends LauncherViews {
 		if (this.activity.campaigns != null) {
 			return true;
 		}
-		final int generation = loadingPage(kind == LauncherActivity.PAGE_CUSTOM_CAMPAIGNS
-				? LauncherActivity.RAIL_CUSTOM_CAMPAIGNS : LauncherActivity.RAIL_CAMPAIGN, kind);
+		final int rail = kind == LauncherActivity.PAGE_CUSTOM_CAMPAIGNS ? LauncherActivity.RAIL_CUSTOM_CAMPAIGNS
+				: LauncherActivity.RAIL_CAMPAIGN;
+		final int generation = waitingPage(rail, kind);
 		this.activity.catalog.campaigns(found -> {
 			if (generation != this.activity.generation) {
 				return;
 			}
 			if (found == null) {
+				if (this.activity.goingOn) {
+					this.activity.campaignResult = null;
+					loadingPage(rail, kind);
+				}
 				unreadable();
 				return;
 			}
@@ -79,6 +84,15 @@ final class CampaignPage extends LauncherViews {
 			this.activity.showPage(kind);
 		});
 		return false;
+	}
+
+	/** The page while something is read: black when the next mission follows a cinematic at once, else its frame. */
+	private int waitingPage(final int rail, final int kind) {
+		if ((kind != LauncherActivity.PAGE_MISSIONS) || !CampaignResult.goesStraightOn(this.activity.campaignResult)) {
+			return loadingPage(rail, kind);
+		}
+		this.activity.showGoingOn();
+		return this.activity.generation;
 	}
 
 	private Integer storedCampaign() {
@@ -428,7 +442,7 @@ final class CampaignPage extends LauncherViews {
 		final boolean reforged = this.activity.art.reforged() && this.activity.art.has(SkinArt.CHAPTER_OPEN);
 		// What the mission added is worked out before the result goes on, so that its notices are kept for a straight go-on too.
 		if (this.activity.returnDeltaBusy()) {
-			final int generation = loadingPage(rail(entry), LauncherActivity.PAGE_MISSIONS);
+			final int generation = waitingPage(rail(entry), LauncherActivity.PAGE_MISSIONS);
 			this.activity.returnDeltaThen(() -> {
 				if ((generation == this.activity.generation) && (this.activity.shown == LauncherActivity.PAGE_MISSIONS)) {
 					showMissions();
@@ -438,6 +452,9 @@ final class CampaignPage extends LauncherViews {
 		}
 		if (CampaignResult.goesStraightOn(this.activity.campaignResult)) {
 			// A cinematic's victory goes on to the next mission with no result between, as the original does.
+			if (!this.activity.goingOn) {
+				this.activity.showGoingOn();
+			}
 			continueAfter(entry, this.activity.campaignResult);
 			return;
 		}
@@ -1011,6 +1028,7 @@ final class CampaignPage extends LauncherViews {
 	void launchMission(final CampaignCatalog.Entry entry, final int mission, final int returnPage) {
 		final MapIssue issue = missionIssue(entry, mission);
 		if (issue != MapIssue.NONE) {
+			this.activity.stopGoingOn();
 			this.activity.dialogs.showMessage(getString(R.string.game_not_started), issueText(issue, false));
 			return;
 		}

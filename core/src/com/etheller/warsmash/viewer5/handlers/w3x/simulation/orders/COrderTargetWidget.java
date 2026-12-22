@@ -88,6 +88,7 @@ public class COrderTargetWidget implements COrder {
 				else {
 					caster.fireOrderEvents(game, this);
 				}
+				caster.endChannelBeforeRecast(game, ability);
 				return ability.begin(game, caster, this.playerIndex, this.orderId, this.autoOrder, checkedTarget);
 			}
 			else {

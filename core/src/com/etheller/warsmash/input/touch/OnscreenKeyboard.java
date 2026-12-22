@@ -8,6 +8,7 @@ public final class OnscreenKeyboard {
 	private static volatile int coveredHeightPixels;
 	private static volatile boolean physicalKeyboard;
 	private static volatile boolean textFieldFocused;
+	private static volatile Runnable textFieldFocusListener;
 
 	private OnscreenKeyboard() {
 	}
@@ -24,7 +25,17 @@ public final class OnscreenKeyboard {
 
 	/** Set by a text box while it has the keyboard focus: a keyboard that goes away with none focused is closed. */
 	public static void setTextFieldFocused(final boolean focused) {
+		final boolean changed = textFieldFocused != focused;
 		textFieldFocused = focused;
+		final Runnable listener = textFieldFocusListener;
+		if (changed && (listener != null)) {
+			listener.run();
+		}
+	}
+
+	/** Called, from whichever thread a text box changes focus on, after the focus state changed; null removes it. */
+	public static void setTextFieldFocusListener(final Runnable listener) {
+		textFieldFocusListener = listener;
 	}
 
 	public static boolean isTextFieldFocused() {

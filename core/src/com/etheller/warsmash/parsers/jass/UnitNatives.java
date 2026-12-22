@@ -650,7 +650,7 @@ final class UnitNatives extends CommonNatives {
 				(arguments, globalScope, triggerScope) -> {
 					final CWidget whichWidget = inGame(nullable(arguments, 0, ObjectJassValueVisitor.getInstance()));
 					if (whichWidget instanceof CUnit) {
-						return new RealJassValue(((CUnit) whichWidget).getScriptLife());
+						return new RealJassValue(((CUnit) whichWidget).getScriptLife(this.simulation));
 					}
 					return new RealJassValue(whichWidget == null ? 0 : whichWidget.getLife());
 				});
@@ -660,7 +660,7 @@ final class UnitNatives extends CommonNatives {
 					if (whichWidget != null) {
 						final float life = arguments.get(1).visit(RealJassValueVisitor.getInstance()).floatValue();
 						if ((whichWidget instanceof CUnit) && ((CUnit) whichWidget).isDead()) {
-							((CUnit) whichWidget).setDeadScriptLife(life);
+							((CUnit) whichWidget).setDeadScriptLife(this.simulation, life);
 						}
 						else if (whichWidget instanceof CUnit) {
 							// Measured on 1.29: a unit's life set above its maximum reads the maximum.
@@ -718,7 +718,8 @@ final class UnitNatives extends CommonNatives {
 					// The plain form takes the buffs of either class and any kind, timed life and auras included.
 					for (final CBuff buff : matchingBuffs(whichUnit, removePositive, removeNegative, true, true,
 							true, true, false)) {
-						if (buff instanceof CBuffTimedLife) {
+						// Measured on 1.29: a unit of Animate Dead does not outlive the buff.
+						if ((buff instanceof CBuffTimedLife) && !whichUnit.isAnimatedCorpse()) {
 							((CBuffTimedLife) buff).markReplaced();
 						}
 						whichUnit.remove(this.simulation, buff);
@@ -736,7 +737,8 @@ final class UnitNatives extends CommonNatives {
 						return null;
 					}
 					for (final CBuff buff : matchingBuffs(whichUnit, arguments, 1)) {
-						if (buff instanceof CBuffTimedLife) {
+						// Measured on 1.29: a unit of Animate Dead does not outlive the buff.
+						if ((buff instanceof CBuffTimedLife) && !whichUnit.isAnimatedCorpse()) {
 							((CBuffTimedLife) buff).markReplaced();
 						}
 						whichUnit.remove(this.simulation, buff);
@@ -900,7 +902,7 @@ final class UnitNatives extends CommonNatives {
 				return unitType.getNullValue();
 			}
 			final War3ID rawcodeId = new War3ID(rawcode);
-			final CUnit newUnit = this.simulation.createUnitSimple(rawcodeId, player.getId(),
+			final CUnit newUnit = this.simulation.createUnitByScript(rawcodeId, player.getId(),
 					(float) x, (float) y, (float) facing);
 			CComputerWorkers.onScriptUnitGiven(this.simulation, newUnit);
 			return new HandleJassValue(unitType, newUnit);
@@ -921,7 +923,7 @@ final class UnitNatives extends CommonNatives {
 					if (picked == null) {
 						return unitType.getNullValue();
 					}
-					final CUnit newUnit = this.simulation.createUnitSimple(picked, player.getId(), x, y, facing);
+					final CUnit newUnit = this.simulation.createUnitByScript(picked, player.getId(), x, y, facing);
 					CComputerWorkers.onScriptUnitGiven(this.simulation, newUnit);
 					return new HandleJassValue(unitType, newUnit);
 				});
@@ -940,7 +942,7 @@ final class UnitNatives extends CommonNatives {
 					if (unitTypeByJassLegacyName == null) {
 						return unitType.getNullValue();
 					}
-					final CUnit newUnit = this.simulation.createUnitSimple(
+					final CUnit newUnit = this.simulation.createUnitByScript(
 							unitTypeByJassLegacyName.getTypeId(), player.getId(), (float) x, (float) y,
 							(float) facing);
 					CComputerWorkers.onScriptUnitGiven(this.simulation, newUnit);
@@ -959,7 +961,7 @@ final class UnitNatives extends CommonNatives {
 					final War3ID rawcodeId = new War3ID(rawcode);
 					final float x = whichLocation == null ? 0 : (float) whichLocation.x;
 					final float y = whichLocation == null ? 0 : (float) whichLocation.y;
-					final CUnit newUnit = this.simulation.createUnitSimple(rawcodeId,
+					final CUnit newUnit = this.simulation.createUnitByScript(rawcodeId,
 							player.getId(), x, y, facing);
 					CComputerWorkers.onScriptUnitGiven(this.simulation, newUnit);
 					return new HandleJassValue(unitType, newUnit);
@@ -982,7 +984,7 @@ final class UnitNatives extends CommonNatives {
 					final float x = whichLocation == null ? 0 : (float) whichLocation.x;
 					final float y = whichLocation == null ? 0 : (float) whichLocation.y;
 					final CUnit newUnit = this.simulation
-							.createUnitSimple(unitTypeByJassLegacyName.getTypeId(), player.getId(), x, y, facing);
+							.createUnitByScript(unitTypeByJassLegacyName.getTypeId(), player.getId(), x, y, facing);
 					CComputerWorkers.onScriptUnitGiven(this.simulation, newUnit);
 					return new HandleJassValue(unitType, newUnit);
 				});
@@ -998,7 +1000,7 @@ final class UnitNatives extends CommonNatives {
 					}
 					final War3ID rawcodeId = new War3ID(rawcode);
 					final CUnit newUnit = this.simulation.createCorpse(rawcodeId, player.getId(), (float) x, (float) y,
-							(float) facing, true, false);
+							(float) facing);
 					return new HandleJassValue(unitType, newUnit);
 				});
 		jassProgramVisitor.getJassNativeManager().createNative("BlzCreateUnitWithSkin",
@@ -1013,7 +1015,7 @@ final class UnitNatives extends CommonNatives {
 					final double facing = arguments.get(4).visit(RealJassValueVisitor.getInstance());
 					final int skinId = arguments.get(5).visit(IntegerJassValueVisitor.getInstance());
 					final War3ID rawcodeId = new War3ID(rawcode);
-					final CUnit newUnit = this.simulation.createUnitSimple(rawcodeId,
+					final CUnit newUnit = this.simulation.createUnitByScript(rawcodeId,
 							player.getId(), (float) x, (float) y, (float) facing);
 					if (skinId != rawcode) {
 						// As BlzSetUnitSkin does: the unit keeps its type, the skin's unit type gives the drawn model
@@ -1056,6 +1058,7 @@ final class UnitNatives extends CommonNatives {
 						whichUnit.setHidden(!show);
 						if (!show) {
 							this.simulation.unitHiddenByScript(whichUnit);
+							meleeUI.hiddenByScript(whichUnit);
 						}
 					}
 					return null;
@@ -1081,7 +1084,7 @@ final class UnitNatives extends CommonNatives {
 					final float positionX = arguments.get(1).visit(RealJassValueVisitor.getInstance()).floatValue();
 					if (whichUnit != null) {
 						whichUnit.setRegionEventsDeferred(true);
-						whichUnit.setX(positionX, this.simulation.getWorldCollision(),
+						whichUnit.setX(positionX + whichUnit.getStepRestX(this.simulation), this.simulation.getWorldCollision(),
 								this.simulation.getRegionManager());
 						whichUnit.setRegionEventsDeferred(false);
 						this.simulation.unitRepositioned(whichUnit);
@@ -1094,7 +1097,7 @@ final class UnitNatives extends CommonNatives {
 					final float positionX = arguments.get(1).visit(RealJassValueVisitor.getInstance()).floatValue();
 					if (whichUnit != null) {
 						whichUnit.setRegionEventsDeferred(true);
-						whichUnit.setY(positionX, this.simulation.getWorldCollision(),
+						whichUnit.setY(positionX + whichUnit.getStepRestY(this.simulation), this.simulation.getWorldCollision(),
 								this.simulation.getRegionManager());
 						whichUnit.setRegionEventsDeferred(false);
 						this.simulation.unitRepositioned(whichUnit);
@@ -1293,7 +1296,7 @@ final class UnitNatives extends CommonNatives {
 
 					// Measured on 1.29: the collision sizes of both units count, not only the first one's.
 					if ((whichUnit != null) && (otherUnit != null) && (distance != null)
-							&& ((whichUnit.distance(otherUnit.getX(), otherUnit.getY())
+							&& ((scriptDistance(whichUnit, getScriptX(otherUnit), getScriptY(otherUnit))
 									- otherUnit.getUnitType().getCollisionSize()) <= distance)) {
 						return new BooleanJassValue(true);
 					}
@@ -1309,7 +1312,7 @@ final class UnitNatives extends CommonNatives {
 					final Double distance = arguments.get(3).visit(RealJassValueVisitor.getInstance());
 
 					if ((whichUnit != null) && (x != null) && (y != null) && (distance != null)
-							&& (whichUnit.distance(x, y) <= distance)) {
+							&& (scriptDistance(whichUnit, x, y) <= distance)) {
 						return new BooleanJassValue(true);
 					}
 
@@ -1323,7 +1326,7 @@ final class UnitNatives extends CommonNatives {
 					final Double distance = arguments.get(2).visit(RealJassValueVisitor.getInstance());
 
 					if ((whichUnit != null) && (whichLocation != null) && (distance != null)
-							&& (whichUnit.distance(whichLocation.x, whichLocation.y) <= distance)) {
+							&& (scriptDistance(whichUnit, whichLocation.x, whichLocation.y) <= distance)) {
 						return new BooleanJassValue(true);
 					}
 
@@ -1332,22 +1335,22 @@ final class UnitNatives extends CommonNatives {
 		jassProgramVisitor.getJassNativeManager().createNative("GetWidgetX",
 				(arguments, globalScope, triggerScope) -> {
 					final CWidget whichWidget = inGame(nullable(arguments, 0, ObjectJassValueVisitor.getInstance()));
-					return RealJassValue.of(whichWidget == null ? 0 : whichWidget.getX());
+					return RealJassValue.of(whichWidget == null ? 0 : getScriptX(whichWidget));
 				});
 		jassProgramVisitor.getJassNativeManager().createNative("GetWidgetY",
 				(arguments, globalScope, triggerScope) -> {
 					final CWidget whichWidget = inGame(nullable(arguments, 0, ObjectJassValueVisitor.getInstance()));
-					return RealJassValue.of(whichWidget == null ? 0 : whichWidget.getY());
+					return RealJassValue.of(whichWidget == null ? 0 : getScriptY(whichWidget));
 				});
 		jassProgramVisitor.getJassNativeManager().createNative("GetUnitX",
 				(arguments, globalScope, triggerScope) -> {
 					final CUnit whichWidget = inGame(nullable(arguments, 0, ObjectJassValueVisitor.<CUnit>getInstance()));
-					return RealJassValue.of(whichWidget == null ? 0 : whichWidget.getX());
+					return RealJassValue.of(whichWidget == null ? 0 : getScriptX(whichWidget));
 				});
 		jassProgramVisitor.getJassNativeManager().createNative("GetUnitY",
 				(arguments, globalScope, triggerScope) -> {
 					final CUnit whichWidget = inGame(nullable(arguments, 0, ObjectJassValueVisitor.<CUnit>getInstance()));
-					return RealJassValue.of(whichWidget == null ? 0 : whichWidget.getY());
+					return RealJassValue.of(whichWidget == null ? 0 : getScriptY(whichWidget));
 				});
 		jassProgramVisitor.getJassNativeManager().createNative("GetUnitLoc",
 				(arguments, globalScope, triggerScope) -> {
@@ -1356,8 +1359,8 @@ final class UnitNatives extends CommonNatives {
 						return new HandleJassValue(locationType,
 								new LocationJass(0, 0, this.simulation.getHandleIdAllocator().createHandleId()));
 					}
-					return new HandleJassValue(locationType, new LocationJass(whichWidget.getX(),
-							whichWidget.getY(), this.simulation.getHandleIdAllocator().createHandleId()));
+					return new HandleJassValue(locationType, new LocationJass(getScriptX(whichWidget),
+							getScriptY(whichWidget), this.simulation.getHandleIdAllocator().createHandleId()));
 				});
 		jassProgramVisitor.getJassNativeManager().createNative("BlzSetUnitFacingEx",
 				(arguments, globalScope, triggerScope) -> {
@@ -1525,9 +1528,10 @@ final class UnitNatives extends CommonNatives {
 						// 1.29: a unit inside a transport has no order.
 						orderId = 0;
 					}
-					else if ((whichUnit != null) && (whichUnit.isPaused() || whichUnit.isStunnedBySpell())) {
-						// 1.29: a paused or stunned unit reads
-						// stunned.
+					else if ((whichUnit != null) && ((whichUnit.isPaused() && !whichUnit.isChannelOrdersLocked())
+							|| whichUnit.isStunnedBySpell())) {
+						// 1.29: a paused or stunned unit reads stunned; one held in a channel that refuses other orders
+						// goes on with it through a pause.
 						orderId = OrderIds.stunned;
 					}
 					else if ((whichUnit != null) && (whichUnit.getCurrentBehavior() instanceof CBehaviorHarvest)
@@ -1594,6 +1598,19 @@ final class UnitNatives extends CommonNatives {
 					}
 					return BooleanJassValue.FALSE;
 				});
+	}
+
+	/** Where a script sees the widget: a walking unit is still on its way to the place its last step ends at. */
+	private float getScriptX(final CWidget widget) {
+		return widget instanceof CUnit ? widget.getX() - ((CUnit) widget).getStepRestX(this.simulation) : widget.getX();
+	}
+
+	private float getScriptY(final CWidget widget) {
+		return widget instanceof CUnit ? widget.getY() - ((CUnit) widget).getStepRestY(this.simulation) : widget.getY();
+	}
+
+	private double scriptDistance(final CUnit unit, final double x, final double y) {
+		return unit.distance(x + unit.getStepRestX(this.simulation), y + unit.getStepRestY(this.simulation));
 	}
 
 	private boolean isOrderTargetRemoved(final COrder order) {

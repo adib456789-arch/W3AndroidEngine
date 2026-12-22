@@ -9,15 +9,16 @@ public class EventObjectSpn extends EmittedObject<MdxComplexInstance, EventObjec
 	private static final Vector3 worldLocationHeap = new Vector3();
 	private static final Quaternion worldRotationHeap = new Quaternion();
 	private static final Vector3 worldScaleHeap = new Vector3();
-	private final MdxComplexInstance internalInstance;
+	private MdxComplexInstance internalInstance;
 
 	public EventObjectSpn(final EventObjectSpnEmitter emitter) {
 		super(emitter);
 
-		final EventObjectEmitterObject emitterObject = emitter.emitterObject;
-		final MdxModel internalModel = emitterObject.internalModel;
+		this.internalInstance = createInstance(emitter);
+	}
 
-		this.internalInstance = (MdxComplexInstance) internalModel.addInstance();
+	private static MdxComplexInstance createInstance(final EventObjectSpnEmitter emitter) {
+		return (MdxComplexInstance) emitter.emitterObject.internalModel.addInstance();
 	}
 
 	@Override
@@ -26,6 +27,9 @@ public class EventObjectSpn extends EmittedObject<MdxComplexInstance, EventObjec
 		final MdxComplexInstance instance = emitter.instance;
 		final Scene scene = instance.scene;
 		final MdxNode node = instance.nodes[emitter.emitterObject.index];
+		if (this.internalInstance == null) {
+			this.internalInstance = createInstance(emitter);
+		}
 		final MdxComplexInstance internalInstance = this.internalInstance;
 
 		internalInstance.setSequence(0);
@@ -43,11 +47,18 @@ public class EventObjectSpn extends EmittedObject<MdxComplexInstance, EventObjec
 		final MdxComplexInstance instance = this.internalInstance;
 		final MdxModel model = (MdxModel) instance.model;
 
-		// Once the sequence finishes, this event object dies; a model without sequences has nothing to play
-		if (model.getSequences().isEmpty() || (instance.frame >= model.getSequences().get(0).getInterval()[1])) {
+		// Once the sequence finishes, this event object dies and lets go of the model that spawned it, which may be long
+		// removed; a model without sequences has nothing to play. An animation played once stops a frame short of its end.
+		if (model.getSequences().isEmpty() || instance.sequenceEnded) {
 			this.health = 0;
 
-			instance.hide();
+			if ((instance.scene != null) && instance.scene.leaveParticles(instance)) {
+				// The scene takes it away with its last particle.
+				this.internalInstance = null;
+			}
+			else {
+				instance.detach();
+			}
 		}
 	}
 

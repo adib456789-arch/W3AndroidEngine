@@ -199,7 +199,7 @@ final class MapProbe {
 		Collection<String> listed = null;
 		final Finding listing = stage("mpq.listfile", "(listfile)", () -> {
 			final Collection<String> list = contents.getListfile();
-			return list == null ? "the archive has no (listfile)" : null;
+			return list.isEmpty() ? "the archive has no (listfile)" : null;
 		}, this.env.readerMillis);
 		if (listing.status != Finding.Status.FAIL) {
 			try {

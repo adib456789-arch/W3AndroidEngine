@@ -531,6 +531,11 @@ class BufferingRenderControllerTest {
 		}
 
 		@Override
+		public void blightGroundChanged(final float[] cornerPositions) {
+			this.log.add("blightGroundChanged " + java.util.Arrays.toString(cornerPositions));
+		}
+
+		@Override
 		public void unitUpdatedType(final CUnit unit, final War3ID typeId, final boolean updatePortrait) {
 			this.log.add("unitUpdatedType " + h(unit) + " " + raw(typeId) + " " + updatePortrait);
 		}
@@ -718,6 +723,7 @@ class BufferingRenderControllerTest {
 		c.changeUnitScale(other, 0.5f, false);
 
 		c.blightChanged(new float[] { 1f, 2f, 3f, 4f }, true);
+		c.blightGroundChanged(new float[] { 5f, 6f });
 		c.adjustTerrain(10f, 20f, 30f);
 		final int[] rect = { 1, 2, 3, 4 };
 		final float[] mods = { 0.5f, 1.5f };

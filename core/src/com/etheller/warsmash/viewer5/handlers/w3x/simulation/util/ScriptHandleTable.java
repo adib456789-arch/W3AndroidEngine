@@ -1,6 +1,7 @@
 package com.etheller.warsmash.viewer5.handlers.w3x.simulation.util;
 
 import java.util.Arrays;
+import java.util.function.UnaryOperator;
 
 /**
  * The handles a script asked the id of, by pool and id. Handles of the main pool are numbered one after another from
@@ -50,6 +51,18 @@ public final class ScriptHandleTable {
 			this.sparse = new LongObjectMap();
 		}
 		this.sparse.put(key(pool, id), handle);
+	}
+
+	/** Puts what the operator gives in place of each entry of the main pool. */
+	public void replaceDense(final UnaryOperator<Object> operator) {
+		if (this.dense == null) {
+			return;
+		}
+		for (int i = 0; i < this.dense.length; i++) {
+			if (this.dense[i] != null) {
+				this.dense[i] = operator.apply(this.dense[i]);
+			}
+		}
 	}
 
 	public void remove(final int pool, final int id) {

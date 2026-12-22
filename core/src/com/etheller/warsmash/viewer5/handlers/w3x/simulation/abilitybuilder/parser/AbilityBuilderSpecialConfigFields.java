@@ -38,6 +38,9 @@ public class AbilityBuilderSpecialConfigFields {
 	
 	private CBehaviorCategory behaviorCategory;
 
+	/** Whether a timed form ends as soon as its buff is taken away, instead of lasting for the rest of its time. */
+	private ABBooleanCallback formEndsWithBuff;
+
 	public void updateFromParent(AbilityBuilderSpecialConfigFields parent) {
 		if (this.bufferManaRequired == null)
 			this.bufferManaRequired = parent.bufferManaRequired;
@@ -83,6 +86,8 @@ public class AbilityBuilderSpecialConfigFields {
 
 		if (this.behaviorCategory == null)
 			this.behaviorCategory = parent.behaviorCategory;
+		if (this.formEndsWithBuff == null)
+			this.formEndsWithBuff = parent.formEndsWithBuff;
 	}
 
 	public ABIntegerCallback getBufferManaRequired() {
@@ -167,6 +172,10 @@ public class AbilityBuilderSpecialConfigFields {
 
 	public ABOrderIdCallback getOrderPairedUnitOffOrderId() {
 		return orderPairedUnitOffOrderId;
+	}
+
+	public ABBooleanCallback getFormEndsWithBuff() {
+		return formEndsWithBuff;
 	}
 
 	public CBehaviorCategory getBehaviorCategory() {

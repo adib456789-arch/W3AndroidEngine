@@ -294,6 +294,8 @@
     <string name="update_continue">继续</string>
     <string name="options_animated">Animated background</string>
     <string name="options_particles">Particle Quality</string>
+    <string name="options_fire_quality">火焰质量</string>
+    <string name="options_fire_quality_tip">受损建筑显示的火焰数量；较低时在性能较弱的设备上更流畅。</string>
     <string name="options_low">低</string>
     <string name="options_medium">中</string>
     <string name="options_high">高</string>
@@ -832,6 +834,16 @@
     <string name="glue_rank_gladiator">角斗士</string>
     <string name="glue_rank_champion">冠军</string>
     <string name="glue_highest_rank_label">最高段位</string>
+    <string name="glue_level">等级</string>
+    <string name="glue_unranked">无段位</string>
+    <string name="glue_profile_list">档案列表</string>
+    <string name="glue_colon_wins">胜场：</string>
+    <string name="glue_colon_losses">败场：</string>
+    <string name="glue_colon_win_percentage">胜率 %：</string>
+    <string name="glue_colon_current_icon">当前图标：</string>
+    <string name="glue_key_select_icon">选择图标</string>
+    <string name="glue_bnet_icon_tip2">所需胜场：%d</string>
+    <string name="glue_difficulty_text">设置战役任务的难度。</string>
     <string name="profile_ach_chapters">章节</string>
     <string name="profile_ach_none">此游戏数据中没有成就。</string>
     <string name="profile_ach_wins">%1$s胜利：%2$d</string>

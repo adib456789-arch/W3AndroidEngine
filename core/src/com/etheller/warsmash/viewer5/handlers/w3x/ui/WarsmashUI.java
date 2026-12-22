@@ -225,6 +225,9 @@ public interface WarsmashUI extends CommandErrorListener, WarsmashBaseUI {
 
 	void removedUnit(CUnit whichUnit);
 
+	/** ShowUnit(false): the unit leaves the selection, whatever it is doing. */
+	void hiddenByScript(CUnit whichUnit);
+
 	void removedItem(CItem whichItem);
 
 	void displayTimedText(float x, float y, float duration, String message);

@@ -32,6 +32,16 @@ public final class SpellEffectModel implements SimulationRenderComponentModel {
 	}
 
 	@Override
+	public boolean isOver() {
+		for (final RenderSpellEffect effect : this.effects) {
+			if (effect.getModelInstance() != null) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	@Override
 	public void setHeight(final float height) {
 		for (final RenderSpellEffect effect : this.effects) {
 			effect.setHeight(this.baseHeight + height);

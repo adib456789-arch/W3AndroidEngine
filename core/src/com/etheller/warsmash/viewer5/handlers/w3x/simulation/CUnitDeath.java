@@ -30,6 +30,7 @@ final class CUnitDeath {
 
 	static void kill(final CUnit self, final CSimulation simulation, final CUnit source) {
 		self.deadScriptLife = Float.NaN;
+		self.death.diedTurnTick = simulation.getGameTurnTick();
 		self.beginBehavior(simulation, null, true);
 		self.releaseChannelOrdersLock();
 
@@ -201,7 +202,9 @@ final class CUnitDeath {
 			}
 		}
 		simulation.getPlayer(self.playerIndex).fireUnitDeathEvents(self, source);
-		if (self.isExplodesOnDeath()) {
+		// Measured on 1.29: whatever makes a hero explode (artillery, Incinerate, SetUnitExploded, a timed life), its body
+		// stays and it can be revived.
+		if (self.isExplodesOnDeath() && (!self.unitType.isHero() || self.illusionState.illusion)) {
 			self.setHidden(true);
 			simulation.createDeathExplodeEffect(self, self.death.explodesOnDeathBuffId);
 			simulation.removeUnit(self);
@@ -238,11 +241,17 @@ final class CUnitDeath {
 		final boolean wasCounted = !self.isDead() || self.death.animatedCorpse;
 		self.releaseChannelOrdersLock();
 		self.death.animatedCorpse = animatedCorpse;
+		if (animatedCorpse) {
+			// Measured on 1.29: killed again it leaves no corpse, it is gone when its death animation ends.
+			self.death.raisable = false;
+			self.death.decays = false;
+		}
 		simulation.getWorldCollision().removeUnit(self);
 		self.death.corpse = false;
 		self.death.boneCorpse = false;
 		self.death.freshCorpse = false;
 		self.death.lastingCorpse = false;
+		self.death.decaySuspended = false;
 		self.death.deathTurnTick = 0;
 		self.death.explodesOnDeath = false;
 		self.death.explodesOnDeathBuffId = null;
@@ -255,6 +264,7 @@ final class CUnitDeath {
 			CUnitProduction.unlockTechtreeOnRevive(self, simulation);
 		}
 		simulation.getWorldCollision().addUnit(self);
+		CUnitProduction.leaveFormOfDeath(self, simulation);
 		simulation.unitUpdatedType(self, self.typeId, true); // clear out some state
 		self.unitAnimationListener.playAnimation(true, PrimaryTag.STAND, SequenceUtils.EMPTY, 0.0f, true);
 	}
@@ -290,17 +300,50 @@ final class CUnitDeath {
 		self.death.freshCorpse = flesh && self.isRaisable() && !self.unitType.isHero();
 		self.death.lastingCorpse = lasting;
 		self.death.deathTurnTick = game.getGameTurnTick();
+		self.death.diedTurnTick = self.death.deathTurnTick;
 		game.getWorldCollision().addUnit(self);
 		self.stateNotifier.lifeChanged();
 	}
 
 	/**
-	 * A corpse picked up by a Meat Wagon: hidden, out of the world and not decaying while it is carried.
+	 * Stops a corpse as it is, or lets it decay again. Measured on 1.29: it does nothing to a unit that is alive or still
+	 * falls, and a corpse that is let go lies as bones for their whole time, whatever its state was.
+	 */
+	static void suspendDecay(final CUnit self, final CSimulation game, final boolean suspended) {
+		if (!self.isDead() || !self.death.corpse || self.unitType.isHero() || (self.death.decaySuspended == suspended)) {
+			return;
+		}
+		self.death.decaySuspended = suspended;
+		if (!suspended) {
+			if (!self.death.boneCorpse) {
+				self.death.boneCorpse = true;
+				if (self.isRaisable() && !self.death.freshCorpse) {
+					game.getWorldCollision().addUnit(self);
+				}
+			}
+			resetCorpseDecay(self, game);
+		}
+	}
+
+	/** A corpse its Graveyard no longer keeps decays from the start. */
+	static void endLastingCorpse(final CUnit self, final CSimulation game) {
+		if (self.death.lastingCorpse) {
+			self.death.lastingCorpse = false;
+			resetCorpseDecay(self, game);
+		}
+	}
+
+	/**
+	 * A corpse picked up by a Meat Wagon: hidden, out of the world and not decaying while it is carried. Measured on
+	 * 1.29: whatever its state was, it comes out as bones.
 	 */
 	static void holdCorpse(final CUnit self, final CSimulation game) {
 		game.getWorldCollision().removeUnit(self);
 		self.placement.collisionRectangle = null;
 		self.setHidden(true);
+		self.death.lastingCorpse = false;
+		self.death.decaySuspended = false;
+		self.death.boneCorpse = true;
 		resetCorpseDecay(self, game);
 	}
 

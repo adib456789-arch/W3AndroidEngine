@@ -95,6 +95,14 @@ public class CAbilityBlightedGoldMine extends CAbilityOverlayedMine {
 	}
 
 	@Override
+	public void onUnitRemovedFromGame(final CSimulation game, final CUnit unit) {
+		for (final SimulationRenderComponent spellEffect : this.spellEffects) {
+			spellEffect.remove();
+		}
+		this.spellEffects.clear();
+	}
+
+	@Override
 	public void onTick(final CSimulation game, final CUnit unit) {
 		final CAbilityGoldMinable emptyCheck = getParentGoldMineAbility();
 		if ((emptyCheck != null) && (emptyCheck.getGold() <= 0) && !unit.isDead()

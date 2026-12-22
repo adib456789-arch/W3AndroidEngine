@@ -195,7 +195,8 @@ public class CAbilitySiphonMana extends CAbilityTargetSpellBase {
 	@Override
 	public boolean doChannelTick(final CSimulation simulation, final CUnit caster, final AbilityTarget target) {
 		final CUnit targetUnit = target.visit(AbilityTargetVisitor.UNIT);
-		if ((targetUnit == null) || targetUnit.isDead() || caster.isDead()) {
+		if ((targetUnit == null) || targetUnit.isDead() || caster.isDead() || targetUnit.isRemovedFromGame()
+				|| targetUnit.isHidden()) {
 			return false;
 		}
 		final int tick = simulation.getGameTurnTick();

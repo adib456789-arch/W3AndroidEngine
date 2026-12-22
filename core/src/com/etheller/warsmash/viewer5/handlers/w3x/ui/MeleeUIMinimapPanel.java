@@ -821,12 +821,13 @@ final class MeleeUIMinimapPanel {
 			frame.setModelScale(MINIMAP_PING_SCALE);
 		}
 		frame.setVertexColor(new Color(red / 255f, green / 255f, blue / 255f, 1f));
-		frame.setFramePointX(FramePoint.LEFT, this.ui.meleeUIMinimap.toMinimapX(x));
-		frame.setFramePointY(FramePoint.BOTTOM, this.ui.meleeUIMinimap.toMinimapY(y));
 		frame.setSequence(firstSequence);
 		frame.setVisible(true);
 		final MinimapPing ping = new MinimapPing();
 		ping.frame = frame;
+		ping.x = x;
+		ping.y = y;
+		placePing(ping);
 		ping.sequence = sequence;
 		ping.deathSequence = deathSequence;
 		ping.expireMillis = TimeUtils.millis() + (long) (duration * 1000);
@@ -862,7 +863,8 @@ final class MeleeUIMinimapPanel {
 		final float width = 0.8f * (viewport.getWorldWidth() / viewport.getMinWorldWidth());
 		final float height = 0.6f * (viewport.getWorldHeight() / viewport.getMinWorldHeight());
 		final float left = (0.8f - width) / 2;
-		final float bottom = (0.6f - height) / 2;
+		// As the interface scene: a larger interface shows the bottom of the design, not its middle.
+		final float bottom = height < 0.6f ? 0 : (0.6f - height) / 2;
 		final float x0 = screen.x + (((GameUI.unconvertX(viewport, area.x) - left) / width) * screen.width);
 		final float y0 = screen.y + (((GameUI.unconvertY(viewport, area.y) - bottom) / height) * screen.height);
 		final float x1 = screen.x
@@ -878,6 +880,8 @@ final class MeleeUIMinimapPanel {
 		}
 		for (final Iterator<MinimapPing> iterator = this.minimapPings.iterator(); iterator.hasNext();) {
 			final MinimapPing ping = iterator.next();
+			// A new layout of the interface moves the minimap, and takes a frame without points to its corner.
+			placePing(ping);
 			if (ping.dying) {
 				if (ping.frame.isSequenceEnded()) {
 					ping.frame.setVisible(false);
@@ -895,8 +899,15 @@ final class MeleeUIMinimapPanel {
 		}
 	}
 
+	private void placePing(final MinimapPing ping) {
+		ping.frame.setFramePointX(FramePoint.LEFT, this.ui.meleeUIMinimap.toMinimapX(ping.x));
+		ping.frame.setFramePointY(FramePoint.BOTTOM, this.ui.meleeUIMinimap.toMinimapY(ping.y));
+	}
+
 	private static final class MinimapPing {
 		private SpriteFrame frame;
+		private float x;
+		private float y;
 		private long expireMillis;
 		private int sequence;
 		private int deathSequence;

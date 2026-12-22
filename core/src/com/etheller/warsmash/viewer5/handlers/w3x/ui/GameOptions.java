@@ -26,12 +26,18 @@ public final class GameOptions {
 	public static final int PARTICLES_LOW = 0;
 	public static final int PARTICLES_MEDIUM = 1;
 	public static final int PARTICLES_HIGH = 2;
+	public static final int FIRE_OFF = 0;
+	public static final int FIRE_LOW = 1;
+	public static final int FIRE_MEDIUM = 2;
+	public static final int FIRE_HIGH = 3;
 	public static final int UNIT_SHADOWS_OFF = 0;
 	public static final int UNIT_SHADOWS_BLOB = 1;
 	public static final int UNIT_SHADOWS_FULL = 2;
 	private int startedUnitShadows = -1;
 	private static final String FILE_NAME = "Options.dat";
 	private static final float[] PARTICLE_FACTORS = { 0.5f, 1.0f, 1.5f };
+	/** The fire models a burning building shows at each Fire Quality; High shows all of them, as Warcraft III does. */
+	private static final int[] FIRE_POINTS = { 0, 1, 2, Integer.MAX_VALUE };
 	private static final float SLOWEST_SCROLL_FACTOR = 0.25f;
 	private static final float FASTEST_SCROLL_FACTOR = 4f;
 	private static GameOptions current;
@@ -87,6 +93,7 @@ public final class GameOptions {
 		CSoundMixer.setOptionScales(sound, music, isAmbientSounds() ? 1 : 0, isMovementSounds() ? 1 : 0,
 				isUnitSounds() ? 1 : 0);
 		WarsmashConstants.MODEL_DETAIL_PARTICLE_FACTOR = PARTICLE_FACTORS[getParticles()];
+		WarsmashConstants.MODEL_DETAIL_FIRE_POINTS = FIRE_POINTS[getFireQuality()];
 		if (DebugPaths.isAvailable() && (System.getProperty(DebugPaths.PROPERTY) == null)) {
 			DebugPaths.setOn(isDebugPaths());
 		}
@@ -316,6 +323,14 @@ public final class GameOptions {
 
 	public void setParticles(final int value) {
 		this.values.put("particles", value);
+	}
+
+	public int getFireQuality() {
+		return number(LauncherOptions.KEY_FIRE_QUALITY, FIRE_HIGH, FIRE_HIGH);
+	}
+
+	public void setFireQuality(final int value) {
+		this.values.put(LauncherOptions.KEY_FIRE_QUALITY, value);
 	}
 
 	public boolean isUnitShadows() {

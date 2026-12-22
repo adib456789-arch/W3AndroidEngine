@@ -14,6 +14,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.etheller.warsmash.units.DataTable;
+
 /** The paths a data source is asked for that only its graphics packages or another texture format have. */
 class AssetPathFallbackTest {
 	@Test
@@ -49,6 +51,25 @@ class AssetPathFallbackTest {
 		sameFile("textures\\gore_diffuse.dds",
 				AssetPathFallback.find(files("textures\\gore_diffuse.dds"), "Units/_skeletons/Gore_Diffuse.dds"));
 		assertNull(AssetPathFallback.find(files("textures\\gore_diffuse.dds"), "Units/_skeletons/Hh_Window.dds"));
+	}
+
+	@Test
+	void aSpeechTheChosenLanguageLacksIsTheOneOfTheLanguageTheDataIsMadeFor() {
+		final DataTable ini = new DataTable(null);
+		GameLanguage.apply(ini, "esES");
+		GameLanguage.useInGame(ini);
+		try {
+			final DataSource data = files("_de.w3mod\\_locales\\enus.w3mod\\units\\human\\jaina\\jainawhat1.flac");
+			sameFile("_de.w3mod\\_locales\\enus.w3mod\\units\\human\\jaina\\jainawhat1.flac",
+					AssetPathFallback.find(data, "Units\\Human\\Jaina\\JainaWhat1.flac"));
+			final DataSource spanish = files("_de.w3mod\\_locales\\enus.w3mod\\units\\human\\jaina\\jainawhat1.flac",
+					"_de.w3mod\\_locales\\eses.w3mod\\units\\human\\jaina\\jainawhat1.flac");
+			sameFile("_de.w3mod\\_locales\\eses.w3mod\\units\\human\\jaina\\jainawhat1.flac",
+					AssetPathFallback.find(spanish, "Units\\Human\\Jaina\\JainaWhat1.flac"));
+		}
+		finally {
+			GameLanguage.useInGame(new DataTable(null));
+		}
 	}
 
 	/** The data sources find a file whatever its case. */

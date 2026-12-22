@@ -47,7 +47,8 @@ final class CUnitOrders {
 						+ CUnitAcquisition.firstIdleAcquireScanDelay(game);
 				self.acquisition.nextIdleAcquireScanTick = self.acquisition.firstIdleAcquireScanTick;
 			} else {
-				self.acquisition.nextIdleAcquireScanTick = game.getGameTurnTick();
+				self.acquisition.nextIdleAcquireScanTick = Math.max(game.getGameTurnTick(),
+						self.acquisition.idleLookHeldUntilTick);
 			}
 			boolean keepsAnimation = false;
 			if (self.orders.currentBehavior != null) {
@@ -119,6 +120,7 @@ final class CUnitOrders {
 			traceAiOrder(self, game, order, queue);
 		}
 		if (!queue && ((order == null) || (order.getOrderId() == OrderIds.stop))) {
+			self.haltStep(game);
 			// Measured on 1.29: a stop makes a worker forget its harvest cycle; a later return delivers once and idles.
 			final CAbilityHarvest harvest = self.getFirstAbilityOfType(CAbilityHarvest.class);
 			if (harvest != null) {
@@ -224,6 +226,9 @@ final class CUnitOrders {
 			// Measured (1.29): an order makes the unit look at once, but not before a new unit's first look.
 			self.acquisition.nextIdleAcquireScanTick = Math.max(game.getGameTurnTick(),
 					self.acquisition.firstIdleAcquireScanTick);
+			self.acquisition.idleLookHeldUntilTick = 0;
+			self.acquisition.unreachableUntilTick = 0;
+			self.aggro.fleeingOnAttackMove = false;
 			if ((order != null)
 					&& ((order.getOrderId() == OrderIds.attack) || (order.getOrderId() == OrderIds.smart))) {
 				final AbilityTarget orderTarget = order.getTarget(game);
@@ -302,7 +307,7 @@ final class CUnitOrders {
 	private static void armCreepCastOpening(final CUnit self, final CSimulation game) {
 		final CUnitAcquisitionState state = self.acquisition;
 		final int tick = game.getGameTurnTick();
-		if (!game.castsSpellsByItself(self.playerIndex) || (state.creepCastOpeningTick == Integer.MIN_VALUE)
+		if (!game.castsCreepSpells(self.playerIndex) || (state.creepCastOpeningTick == Integer.MIN_VALUE)
 				|| (!state.creepCastOpened && (state.creepCastOpeningTick >= tick))) {
 			return;
 		}

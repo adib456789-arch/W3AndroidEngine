@@ -10,11 +10,10 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.skills.CA
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.types.definitions.impl.AbilityFields;
 
 /**
- * Exhume Corpses: while the cargo hold has fewer corpses than the ability's maximum, a new one appears in it after
- * every interval.
+ * Exhume Corpses: while the cargo hold has room, a new corpse appears in it after every interval. Measured on 1.29: the
+ * ability's maximum number of corpses (5) does not matter, the hold fills up to its own capacity (8).
  */
 public class CAbilityExhumeCorpses extends CAbilityPassiveSpellBase {
-	private int maximumCorpses;
 	private War3ID corpseUnitType;
 	private int ticksTowardsCorpse;
 
@@ -24,7 +23,6 @@ public class CAbilityExhumeCorpses extends CAbilityPassiveSpellBase {
 
 	@Override
 	public void populateData(final GameObject worldEditorAbility, final int level) {
-		this.maximumCorpses = worldEditorAbility.getFieldAsInteger(AbilityFields.DATA_A + level, 0);
 		final String unitType = worldEditorAbility.getFieldAsString(AbilityFields.UNIT_ID + level, 0);
 		this.corpseUnitType = (unitType == null) || (unitType.length() != 4) ? null : War3ID.fromString(unitType);
 	}
@@ -35,15 +33,21 @@ public class CAbilityExhumeCorpses extends CAbilityPassiveSpellBase {
 			return;
 		}
 		final CAbilityCargoHoldCorpses hold = unit.getFirstAbilityOfType(CAbilityCargoHoldCorpses.class);
-		if ((hold == null) || hold.isFull() || (hold.getCargoCount() >= this.maximumCorpses)) {
+		// Measured on 1.29: a paused wagon starts the interval anew once unpaused; a hidden one keeps the interval but
+		// digs nothing while hidden.
+		if ((hold == null) || hold.isFull() || unit.isPaused()) {
 			this.ticksTowardsCorpse = 0;
 			return;
 		}
 		this.ticksTowardsCorpse++;
 		if ((this.ticksTowardsCorpse * WarsmashConstants.SIMULATION_STEP_TIME) >= getDuration()) {
 			this.ticksTowardsCorpse = 0;
-			final CUnit corpse = game.createUnit(this.corpseUnitType, unit.getPlayerIndex(), unit.getX(),
-					unit.getY(), unit.getFacing());
+			if (unit.isHidden()) {
+				return;
+			}
+			// Measured on 1.29: it belongs to Neutral Passive and faces the same way as a Graveyard's corpses.
+			final CUnit corpse = game.createUnit(this.corpseUnitType, game.getNeutralPassivePlayerIndex(), unit.getX(),
+					unit.getY(), 0);
 			if (corpse != null) {
 				corpse.becomeCorpse(game);
 				hold.addCorpse(game, unit, corpse);

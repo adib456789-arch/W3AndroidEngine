@@ -321,6 +321,10 @@ public class CommandCardIcon extends AbstractRenderableFrame implements Clickabl
 
 	@Override
 	public void onClick(final int button) {
+		if (!this.menuButton && (this.orderId == 0) && (this.autoCastOrderId == 0)) {
+			// An empty button: the interface does not press it, but a script can (BlzFrameClick).
+			return;
+		}
 		if ((button == Input.Buttons.LEFT) && placesItemOnLeftClick()) {
 			this.commandCardCommandListener.onClick(this.abilityHandleId, this.autoCastOrderId, true);
 		}

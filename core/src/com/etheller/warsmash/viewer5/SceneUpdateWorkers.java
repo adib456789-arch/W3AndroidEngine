@@ -11,6 +11,8 @@ import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Quaternion;
 import com.badlogic.gdx.math.Vector3;
+import com.etheller.warsmash.util.FrameLimiter;
+import com.etheller.warsmash.util.PerfStats;
 
 /**
  * Runs the part of a scene's instance updates that touches nothing but the instance itself (animation pose, bones,
@@ -89,8 +91,32 @@ public final class SceneUpdateWorkers {
 	 */
 	private static final long MIN_PARALLEL_NANOS = Long.getLong("warsmash.sceneupdate.minus", 500L) * 1000L;
 	private static final int MAX_WORKERS = 3;
+	/** A batch whose serial update costs this much is worth the workers even when the frames come in time. */
+	private static final long ALWAYS_PARALLEL_NANOS = Long.getLong("warsmash.sceneupdate.alwaysus", 8000L) * 1000L;
+	/** Frames are late when their average is this much over the time the screen or the cap asks for. */
+	private static final float LATE = 1.15f;
+	/** The workers stay on at least this long, and a switch-off that failed within {@link #RETRY_NANOS} doubles it. */
+	private static final long FIRST_HOLD_NANOS = 30_000_000_000L;
+	private static final long MAX_HOLD_NANOS = 300_000_000_000L;
+	private static final long RETRY_NANOS = 20_000_000_000L;
+	/** After this many switch-offs that failed the workers stay on until the screen or the cap changes. */
+	private static final int MAX_FAILED = 3;
+	/** The refresh rate is read again this often as well as when the cap or the surface size changes. */
+	private static final long REFRESH_RECHECK_NANOS = 60_000_000_000L;
 	private static boolean configured;
 	private static SceneUpdateWorkers instance;
+	private static long frameId = -1;
+	private static float frameAverage;
+	private static float targetSeconds;
+	private static int knownCap = -1;
+	private static int knownWidth;
+	private static int knownHeight;
+	private static long refreshReadAt;
+	private static boolean workersOn;
+	private static long holdUntil;
+	private static long holdNanos = FIRST_HOLD_NANOS;
+	private static long lastSwitchOff = Long.MIN_VALUE / 2;
+	private static int failedSwitchOffs;
 	/** What updating one instance took on the scene's thread lately, to tell cheap batches from costly ones. */
 	private static long nanosPerInstance;
 
@@ -205,7 +231,8 @@ public final class SceneUpdateWorkers {
 		}
 		final int size = list.size();
 		final SceneUpdateWorkers pool = instance;
-		if ((pool == null) || (size < MIN_PARALLEL) || ((size * nanosPerInstance) < MIN_PARALLEL_NANOS)) {
+		if ((pool == null) || (size < MIN_PARALLEL) || ((size * nanosPerInstance) < MIN_PARALLEL_NANOS)
+				|| !workersNeeded(size * nanosPerInstance)) {
 			final long start = System.nanoTime();
 			for (int i = 0; i < size; i++) {
 				list.get(i).updateIsolated();
@@ -217,6 +244,80 @@ public final class SceneUpdateWorkers {
 		}
 		for (int i = 0; i < size; i++) {
 			list.get(i).updateShared();
+		}
+	}
+
+	/**
+	 * More threads only cost more power while every frame is made in time, so the workers join in when the frames come
+	 * late against what the screen or the cap asks for (judged by the average frame time, once a frame), or when a
+	 * batch is large on its own. A switch-off is tried after a hold; one that makes the frames late again doubles the
+	 * hold and, after a few, ends the tries, so a phone that only keeps up with the workers does not hitch again and
+	 * again.
+	 */
+	private static boolean workersNeeded(final long serialNanos) {
+		if (serialNanos >= ALWAYS_PARALLEL_NANOS) {
+			return true;
+		}
+		if (Gdx.graphics == null) {
+			return true;
+		}
+		final long id = Gdx.graphics.getFrameId();
+		if (id != frameId) {
+			frameId = id;
+			updateDecision(Gdx.graphics.getDeltaTime());
+		}
+		return workersOn;
+	}
+
+	private static void updateDecision(final float delta) {
+		final long now = System.nanoTime();
+		final int cap = FrameLimiter.getMaxFps();
+		final int width = Gdx.graphics.getWidth();
+		final int height = Gdx.graphics.getHeight();
+		if ((cap != knownCap) || (width != knownWidth) || (height != knownHeight)
+				|| ((now - refreshReadAt) > REFRESH_RECHECK_NANOS)) {
+			final boolean changed = (cap != knownCap) || (width != knownWidth) || (height != knownHeight);
+			knownCap = cap;
+			knownWidth = width;
+			knownHeight = height;
+			refreshReadAt = now;
+			float target = Gdx.graphics.getDisplayMode().refreshRate;
+			if ((cap > 0) && ((target <= 0) || (cap < target))) {
+				target = cap;
+			}
+			targetSeconds = target > 0 ? 1f / target : 0;
+			if (changed) {
+				failedSwitchOffs = 0;
+				holdNanos = FIRST_HOLD_NANOS;
+			}
+		}
+		// One long frame (a load, a collection) must not look like a rate that is too low: it counts as two frames.
+		final float clipped = targetSeconds > 0 ? Math.min(delta, targetSeconds * 2f) : delta;
+		frameAverage = frameAverage == 0 ? clipped : (frameAverage * 0.95f) + (clipped * 0.05f);
+		final boolean late = (targetSeconds > 0) && (frameAverage > (targetSeconds * LATE));
+		if (!workersOn) {
+			if (late) {
+				workersOn = true;
+				if ((now - lastSwitchOff) < RETRY_NANOS) {
+					failedSwitchOffs++;
+					holdNanos = Math.min(MAX_HOLD_NANOS, holdNanos * 2);
+				}
+				holdUntil = now + holdNanos;
+				reportSwitch("on");
+			}
+		}
+		else if (!late && (now >= holdUntil) && (failedSwitchOffs < MAX_FAILED)) {
+			workersOn = false;
+			lastSwitchOff = now;
+			reportSwitch("off");
+		}
+	}
+
+	private static void reportSwitch(final String state) {
+		if (PerfStats.ENABLED) {
+			Gdx.app.log("PERF", "scene workers " + state + " average=" + (frameAverage * 1000f) + "ms target="
+					+ (targetSeconds * 1000f) + "ms hold=" + (holdNanos / 1_000_000_000L) + "s failed="
+					+ failedSwitchOffs);
 		}
 	}
 

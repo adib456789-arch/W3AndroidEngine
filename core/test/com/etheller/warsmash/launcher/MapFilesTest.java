@@ -40,4 +40,24 @@ class MapFilesTest {
 		assertNull(MapFiles.find(dir.resolve("none.w3x").toString()));
 		assertTrue(MapFiles.describeMissing(dir.resolve("none.w3x").toString()).contains("folder exists true"));
 	}
+
+	@Test
+	void aMapExtractedFromTheGameDataIsNamedAsTheGameDataNameIt() {
+		final String cache = "/data/user/0/app/cache/warsmash-casc/";
+		assertEquals("maps\\(2)bootybay.w3m", MapFiles.dataName(cache + "war3.w3mod/maps/(2)bootybay.w3m"));
+		assertEquals("maps\\campaign\\human02.w3m",
+				MapFiles.dataName(cache + "war3.w3mod/_locales/enus.w3mod/maps/campaign/human02.w3m"));
+		assertEquals("Maps\\(4)LostTemple.w3m",
+				MapFiles.dataName("C:\\Temp\\warsmash-casc\\War3.mpq\\Maps\\(4)LostTemple.w3m"));
+		assertEquals("Maps\\(4)LostTemple.w3m", MapFiles.dataName("/tmp/RMSExtract/Maps/(4)LostTemple.w3m"));
+	}
+
+	@Test
+	void otherPathsStayAsTheyAre() {
+		for (final String path : new String[] { "", "Maps\\(2)BootyBay.w3m", "/sdcard/WC3-Android/Maps/Download/a.w3x",
+				"C:\\Maps\\a.w3x", "/data/user/0/app/cache/warsmash-casc/war3.w3mod/fonts/a.ttf" }) {
+			assertEquals(path, MapFiles.dataName(path));
+		}
+		assertNull(MapFiles.dataName(null));
+	}
 }

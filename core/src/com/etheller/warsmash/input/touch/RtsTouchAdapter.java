@@ -428,7 +428,8 @@ public final class RtsTouchAdapter implements GestureListener {
 			return;
 		}
 		if (processor != null) {
-			moveTo(processor, x, y);
+			// Not moveTo: a cursor that comes to rest on a unit lets go of the units in the box.
+			drag(x, y);
 			processor.touchUp(Math.round(x), Math.round(y), 0, Input.Buttons.LEFT);
 			log("drag end " + (int) x + "," + (int) y);
 		}

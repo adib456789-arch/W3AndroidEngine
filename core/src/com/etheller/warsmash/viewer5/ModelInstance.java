@@ -21,6 +21,8 @@ public abstract class ModelInstance extends Node {
 	public int plane;
 	public float depth;
 	public int updateFrame;
+	/** Whether the instance moved after its nodes were last worked out, e.g. with a unit updated later in the frame. */
+	private boolean movedSinceUpdate;
 	public int cullFrame;
 	public Model<?> model;
 	public TextureMapper textureMapper;
@@ -135,6 +137,10 @@ public abstract class ModelInstance extends Node {
 			// An instance parented to a node of another instance is updated with that node's children, whether
 			// or not its own model has been built and the instance loaded; scenes only hold loaded ones.
 			if (this.rendered && !this.paused && this.model.ok && !this.waiting) {
+				if (this.movedSinceUpdate) {
+					this.movedSinceUpdate = false;
+					this.wasDirty = true;
+				}
 				this.updateAnimations(dt);
 			}
 		}
@@ -219,6 +225,12 @@ public abstract class ModelInstance extends Node {
 		return root;
 	}
 
+	/** The instance this one hangs on, over any instances between them; null when it stands on its own. */
+	ModelInstance getCarrier() {
+		final GenericNode root = getRoot(this.parent);
+		return root instanceof ModelInstance ? (ModelInstance) root : null;
+	}
+
 	@Override
 	public Node setParent(final GenericNode parent) {
 		final GenericNode previousParentRoot = getRoot(this.parent);
@@ -242,6 +254,9 @@ public abstract class ModelInstance extends Node {
 	@Override
 	public void recalculateTransformation() {
 		super.recalculateTransformation();
+		if (this.wasDirty) {
+			this.movedSinceUpdate = true;
+		}
 
 		if (this.scene != null) {
 			this.scene.instanceMoved(this, this.worldLocation.x, this.worldLocation.y);

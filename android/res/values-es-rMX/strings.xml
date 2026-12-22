@@ -292,6 +292,8 @@
     <string name="update_continue">Continuar</string>
     <string name="options_animated">Fondo animado</string>
     <string name="options_particles">Calidad de partículas</string>
+    <string name="options_fire_quality">Calidad del fuego</string>
+    <string name="options_fire_quality_tip">Cuánto fuego muestran los edificios dañados; más bajo es más rápido en dispositivos más débiles.</string>
     <string name="options_low">Bajo</string>
     <string name="options_medium">Medio</string>
     <string name="options_high">Alto</string>
@@ -830,6 +832,16 @@
     <string name="glue_rank_gladiator">Gladiador</string>
     <string name="glue_rank_champion">Campeón</string>
     <string name="glue_highest_rank_label">Rango más alto</string>
+    <string name="glue_level">Nivel</string>
+    <string name="glue_unranked">Sin rango</string>
+    <string name="glue_profile_list">Lista de perfiles</string>
+    <string name="glue_colon_wins">Victorias:</string>
+    <string name="glue_colon_losses">Derrotas:</string>
+    <string name="glue_colon_win_percentage">% de victorias:</string>
+    <string name="glue_colon_current_icon">Ícono actual:</string>
+    <string name="glue_key_select_icon">Seleccionar ícono</string>
+    <string name="glue_bnet_icon_tip2">Victorias necesarias: %d</string>
+    <string name="glue_difficulty_text">Define la dificultad de las misiones de las campañas.</string>
     <string name="profile_ach_chapters">Capítulos</string>
     <string name="profile_ach_none">Estos datos del juego no incluyen logros.</string>
     <string name="profile_ach_wins">%1$s: %2$d victorias</string>

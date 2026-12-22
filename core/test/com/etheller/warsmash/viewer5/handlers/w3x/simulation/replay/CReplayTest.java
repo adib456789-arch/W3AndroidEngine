@@ -796,4 +796,17 @@ public class CReplayTest {
 				() -> CReplay.read(new ByteArrayInputStream(other)));
 		assertTrue(refused.getMessage().contains("format"), refused.getMessage());
 	}
+
+	@Test
+	void aReplayOfAnExtractedMapNamesTheMapOfTheGameData() throws IOException {
+		final CReplayHeader recorded = new CReplayHeader("test", "abc1234", false,
+				"/data/user/0/app/cache/warsmash-casc/war3.w3mod/maps/(2)bootybay.w3m", 0x1234abcd, 4096, 0x5eed, 1L, 1337,
+				0, 1.0f, CMapDifficulty.NORMAL, INTERVAL, Collections.emptyList(), null);
+		final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		new CReplayWriter(bytes, recorded).close();
+		final CReplayHeader read = CReplay.readHeader(new ByteArrayInputStream(bytes.toByteArray()));
+		assertEquals("maps\\(2)bootybay.w3m", read.getMapPath());
+		assertEquals(0x1234abcd, read.getMapChecksum());
+		assertEquals(4096, read.getMapSize());
+	}
 }

@@ -34,6 +34,7 @@ import com.etheller.warsmash.util.Log;
 import com.etheller.warsmash.viewer5.handlers.w3x.simthread.SimThreadGuard;
 import com.etheller.warsmash.util.PerfStats;
 import com.etheller.warsmash.viewer5.gl.ClientBuffer;
+import com.etheller.warsmash.viewer5.gl.StreamBuffer;
 import com.etheller.warsmash.viewer5.gl.WebGL;
 import com.etheller.warsmash.viewer5.handlers.ResourceHandler;
 import com.etheller.warsmash.viewer5.handlers.ResourceHandlerConstructionParams;
@@ -42,6 +43,8 @@ import com.google.common.io.ByteStreams;
 
 public abstract class ModelViewer {
 	public DataSource dataSource;
+	/** Where the ubersplats of model events are laid on the ground; null when the viewer has no ground. */
+	public GroundSplats groundSplats;
 	public final CanvasProvider canvas;
 	public List<Resource> resources;
 	public Map<String, Resource> fetchCache;
@@ -60,6 +63,8 @@ public abstract class ModelViewer {
 	public int frame;
 	public final int rectBuffer;
 	public ClientBuffer buffer;
+	/** The particles of the emitters drawn in a frame. */
+	public StreamBuffer emitterStream;
 	public boolean audioEnabled;
 	private final Map<Model, List<TextureMapper>> textureMappers;
 	private final Set<ResourceHandler> handlers;
@@ -112,6 +117,7 @@ public abstract class ModelViewer {
 
 		this.rectBuffer = this.gl.glGenBuffer();
 		this.buffer = new ClientBuffer(this.gl);
+		this.emitterStream = new StreamBuffer(Gdx.gl30);
 		this.gl.glBindBuffer(GL20.GL_ARRAY_BUFFER, this.rectBuffer);
 		final ByteBuffer temp = ByteBuffer.allocateDirect(6).order(ByteOrder.nativeOrder());
 		temp.put((byte) 0);
@@ -836,6 +842,7 @@ public abstract class ModelViewer {
 		this.dataTextures.clear();
 		this.gl.glDeleteBuffer(this.rectBuffer);
 		this.buffer.dispose();
+		this.emitterStream.dispose();
 		this.webGL.dispose();
 	}
 

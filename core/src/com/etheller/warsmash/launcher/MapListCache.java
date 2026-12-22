@@ -39,7 +39,8 @@ public final class MapListCache {
 	// 5: every map also holds the issue that keeps it from being played.
 	// 6: a map whose script calls functions the game data lacks is held back too; the campaigns' maps are left out.
 	// 7: every map also holds the size and time of its file, so only added or changed maps are opened again.
-	private static final int FORMAT = 7;
+	// 8: the zones of a campaign hub (OrcX01_02) are left out too, so lists that still hold them are made again.
+	private static final int FORMAT = 8;
 	private static final int MAP_FOLDER_DEPTH = 8;
 	private static final String SKIPPED = "!";
 	/** Starts the second line of a kept list, which says what the list was made for. */
@@ -354,7 +355,8 @@ public final class MapListCache {
 		final Set<String> seen = new HashSet<>();
 		final Set<String> campaignMaps = DataContentCheck.campaignMapFiles(data);
 		for (final String path : MapListContainer.listedMaps(data)) {
-			if (campaignMaps.contains(path.replace('/', '\\').toLowerCase(Locale.ROOT))) {
+			if (campaignMaps.contains(path.replace('/', '\\').toLowerCase(Locale.ROOT))
+					|| DataContentCheck.isCampaignZone(campaignMaps, path)) {
 				continue;
 			}
 			// Several data sources can list the same file, also spelled with other case or separators.

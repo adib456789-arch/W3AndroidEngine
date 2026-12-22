@@ -1,5 +1,6 @@
 package com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.skills.human.mountainking;
 
+import com.etheller.warsmash.viewer5.handlers.w3x.save.SavedFormerly;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.enumtypes.CEffectType;
 import com.etheller.warsmash.units.GameObject;
 import com.etheller.warsmash.util.War3ID;
@@ -55,29 +56,41 @@ public class CAbilityThunderBolt extends CAbilityTargetSpellBase {
 		if (targetUnit != null) {
 			simulation.createProjectile(caster, getAlias(), caster.getX(), caster.getY(),
 					(float) caster.angleTo(targetUnit), projectileSpeed, projectileHomingEnabled, targetUnit,
-					new CAbilityProjectileListener() {
-						@Override
-						public void onLaunch(final CSimulation game, CProjectile projectile, final AbilityTarget target) {
-
-						}
-
-						@Override
-						public void onHit(final CSimulation game, CProjectile projectile, final AbilityTarget target) {
-							final CUnit unitTarget = target.visit(AbilityTargetUnitVisitor.INSTANCE);
-							if (unitTarget != null) {
-								// A bolt of a map that gives it a Targetart and no missile is only that art on the target.
-								game.createTemporarySpellEffectOnUnit(unitTarget, getAlias(), CEffectType.TARGET);
-								unitTarget.damage(game, caster, DAMAGE_FLAGS, CAttackType.SPELLS, CDamageType.LIGHTNING,
-										CWeaponSoundTypeJass.WHOKNOWS.name(), damage);
-								if (!unitTarget.isDead()) {
-									unitTarget.add(game, new CBuffStun(game.getHandleIdAllocator().createId(),
-											getBuffId(), getDurationForTarget(unitTarget)));
-								}
-							}
-						}
-					});
+					new BoltHit(this, caster));
 		}
 		return false;
+	}
+
+	/** A class of its own, as saves keep it: the number of an anonymous one changes with the next edit above it. */
+	private static final class BoltHit implements CAbilityProjectileListener {
+		@SavedFormerly("this$0")
+		private final CAbilityThunderBolt ability;
+		@SavedFormerly("val$caster")
+		private final CUnit caster;
+
+		private BoltHit(final CAbilityThunderBolt ability, final CUnit caster) {
+			this.ability = ability;
+			this.caster = caster;
+		}
+
+		@Override
+		public void onLaunch(final CSimulation game, final CProjectile projectile, final AbilityTarget target) {
+		}
+
+		@Override
+		public void onHit(final CSimulation game, final CProjectile projectile, final AbilityTarget target) {
+			final CUnit unitTarget = target.visit(AbilityTargetUnitVisitor.INSTANCE);
+			if (unitTarget != null) {
+				// A bolt of a map that gives it a Targetart and no missile is only that art on the target.
+				game.createTemporarySpellEffectOnUnit(unitTarget, this.ability.getAlias(), CEffectType.TARGET);
+				unitTarget.damage(game, this.caster, DAMAGE_FLAGS, CAttackType.SPELLS, CDamageType.LIGHTNING,
+						CWeaponSoundTypeJass.WHOKNOWS.name(), this.ability.damage);
+				if (!unitTarget.isDead()) {
+					unitTarget.add(game, new CBuffStun(game.getHandleIdAllocator().createId(),
+							this.ability.getBuffId(), this.ability.getDurationForTarget(unitTarget)));
+				}
+			}
+		}
 	}
 
 	public float getDamage() {

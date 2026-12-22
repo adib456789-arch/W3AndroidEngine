@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.etheller.warsmash.datasources.CompoundDataSource;
@@ -253,6 +254,36 @@ public final class DataContentCheck {
 			Log.warn("No campaign maps to leave out of the custom list: " + e);
 		}
 		return files;
+	}
+
+	private static final Pattern CAMPAIGN_ZONE = Pattern.compile("(.+)_\\d\\d");
+
+	/**
+	 * Whether a listed map is a zone of a campaign hub (OrcX01_02 of OrcX01): the bonus campaigns travel between
+	 * those maps by their own script, so they are not games of their own and have no place in the custom list.
+	 *
+	 * @param campaignMaps the files {@link #campaignMapFiles} found
+	 * @param path         the listed map
+	 */
+	public static boolean isCampaignZone(final Set<String> campaignMaps, final String path) {
+		final Matcher zone = CAMPAIGN_ZONE.matcher(stem(path));
+		if (!zone.matches()) {
+			return false;
+		}
+		final String hub = zone.group(1);
+		for (final String file : campaignMaps) {
+			if (stem(file).equals(hub)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static String stem(final String path) {
+		String name = path.replace('/', '\\').toLowerCase(Locale.ROOT);
+		name = name.substring(name.lastIndexOf('\\') + 1);
+		final int dot = name.lastIndexOf('.');
+		return dot < 0 ? name : name.substring(0, dot);
 	}
 
 	private static boolean isScript(final String path) {

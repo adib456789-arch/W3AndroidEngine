@@ -186,4 +186,71 @@ class SimFrameRingTest {
 		assertNull(failure.get());
 		assertEquals(total, next);
 	}
+
+	@Test
+	void aReaderThatHoldsFewFramesUsesFewOfThem() {
+		final SimFrameRing ring = new SimFrameRing(16, pool);
+		final java.util.Set<SimFrame> used = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		for (int i = 0; i < 100; i++) {
+			final SimFrame frame = ring.beginWrite();
+			used.add(frame);
+			fill(frame, i);
+			ring.publish();
+			ring.release(i - 2);
+			for (int held = Math.max(0, i - 2); held <= i; held++) {
+				assertEquals(held, ring.get(held).tick);
+				assertEquals(held, ring.get(held).sequence);
+			}
+		}
+		assertTrue(used.size() <= 5, "frames used: " + used.size());
+	}
+
+	@Test
+	void framesGrownWhileTheReaderWasLateLetTheirArraysGo() {
+		final SimFrameRing ring = new SimFrameRing(16, pool);
+		final java.util.Set<SimFrame> used = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		// The reader holds all it can, as while a game loads: every slot grows its arrays.
+		for (int i = 0; i < 16; i++) {
+			final SimFrame frame = ring.beginWrite();
+			used.add(frame);
+			fill(frame, i);
+			fill(frame, i);
+			ring.publish();
+		}
+		ring.release(14);
+		for (int i = 16; i < 100; i++) {
+			fill(ring.beginWrite(), i);
+			ring.publish();
+			ring.release(i - 2);
+			for (long held = ring.oldestHeld(); held < ring.publishedCount(); held++) {
+				assertEquals(held, ring.get(held).tick);
+			}
+		}
+		int grown = 0;
+		for (final SimFrame frame : used) {
+			if (frame.units.handle.length > 0) {
+				grown++;
+			}
+		}
+		assertTrue(grown <= 5, "frames still holding arrays: " + grown);
+	}
+
+	@Test
+	void framesStayTheirOwnWhenTheReaderIsLateByTurns() {
+		final SimFrameRing ring = new SimFrameRing(5, pool);
+		final java.util.Random random = new java.util.Random(3);
+		for (int i = 0; i < 2000; i++) {
+			final SimFrame frame = ring.beginWrite();
+			if (frame != null) {
+				fill(frame, (int) ring.publishedCount());
+				ring.publish();
+			}
+			if (random.nextBoolean()) {
+				ring.release(ring.oldestHeld() + random.nextInt(4));
+			}
+			for (long held = ring.oldestHeld(); held < ring.publishedCount(); held++) {
+				assertEquals(held, ring.get(held).tick);
+			}
+		}
+	}
 }

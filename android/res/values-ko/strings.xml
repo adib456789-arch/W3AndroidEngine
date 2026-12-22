@@ -294,6 +294,8 @@
     <string name="update_continue">계속</string>
     <string name="options_animated">Animated background</string>
     <string name="options_particles">Particle Quality</string>
+    <string name="options_fire_quality">화염 품질</string>
+    <string name="options_fire_quality_tip">손상된 건물에 표시되는 불의 양입니다. 낮을수록 성능이 낮은 기기에서 빠릅니다.</string>
     <string name="options_low">낮음</string>
     <string name="options_medium">중간</string>
     <string name="options_high">높음</string>
@@ -832,6 +834,16 @@
     <string name="glue_rank_gladiator">검투사</string>
     <string name="glue_rank_champion">챔피언</string>
     <string name="glue_highest_rank_label">최고 등급</string>
+    <string name="glue_level">레벨</string>
+    <string name="glue_unranked">등급 없음</string>
+    <string name="glue_profile_list">프로필 목록</string>
+    <string name="glue_colon_wins">승리:</string>
+    <string name="glue_colon_losses">패배:</string>
+    <string name="glue_colon_win_percentage">승률(%):</string>
+    <string name="glue_colon_current_icon">현재 아이콘:</string>
+    <string name="glue_key_select_icon">아이콘 선택</string>
+    <string name="glue_bnet_icon_tip2">필요한 승리: %d</string>
+    <string name="glue_difficulty_text">캠페인 임무의 난이도를 정합니다.</string>
     <string name="profile_ach_chapters">챕터</string>
     <string name="profile_ach_none">이 게임 데이터에는 업적이 없습니다.</string>
     <string name="profile_ach_wins">%1$s 승리: %2$d</string>

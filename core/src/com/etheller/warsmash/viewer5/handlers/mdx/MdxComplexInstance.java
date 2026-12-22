@@ -89,11 +89,15 @@ public class MdxComplexInstance extends ModelInstance implements SceneUpdateWork
 	public float[][] uvAnims;
 	/** The world matrices of the nodes in the order of nodes, so that the bones' come first in one run. */
 	private float[] nodeMatrices;
+	private int hiddenBones;
 	/** The world rotations and scales of the nodes, {@link SkeletalNode#EXTRA_STRIDE} values each. */
 	private float[] nodeExtras;
 	/** Whether a node of the bones was posed; until then the bones of the instance are all zero. */
 	private boolean bonesPosed;
 	private static float[] noBones = new float[0];
+	private static float[] shownBones = new float[0];
+	private static final Matrix4 hiddenBoneMatrix = new Matrix4();
+	private static final Vector3 hiddenBonePivot = new Vector3();
 	// Only for frames in which the instance was not packed into its scene's bone atlas.
 	private DataTexture boneTexture;
 	private boolean boneTextureStale = true;
@@ -209,6 +213,7 @@ public class MdxComplexInstance extends ModelInstance implements SceneUpdateWork
 		this.nodeMatrices = new float[nodeCount * SkeletalNode.MATRIX_STRIDE];
 		this.nodeExtras = new float[nodeCount * SkeletalNode.EXTRA_STRIDE];
 		this.nodes = new MdxNode[nodeCount];
+		this.hiddenBones = 0;
 		for (int i = 0; i < nodeCount; i++) {
 			this.nodes[i] = new MdxNode(this.nodeMatrices, i * SkeletalNode.MATRIX_STRIDE, this.nodeExtras,
 					i * SkeletalNode.EXTRA_STRIDE);
@@ -503,17 +508,35 @@ public class MdxComplexInstance extends ModelInstance implements SceneUpdateWork
 			}
 
 			final boolean objectVisible = visibilityHeap[0] > 0;
-			final boolean nodeVisible = forced || (parent.visible && objectVisible);
+			final boolean nodeVisible = parent.visible && objectVisible;
 			// A node was not followed while hidden, so it is worked out again when it shows.
 			final boolean shown = nodeVisible && !node.visible;
 
-			node.visible = nodeVisible;
+			if (nodeVisible != node.visible) {
+				node.visible = nodeVisible;
+				// The mesh on a bone that hides or shows changes with it.
+				updated = true;
+				if (genericObject instanceof Bone) {
+					this.hiddenBones += nodeVisible ? -1 : 1;
+				}
+				else if (!nodeVisible && (node.object instanceof AttachmentInstance)) {
+					if (holdObjects) {
+						if (this.heldObjects == null) {
+							this.heldObjects = new byte[sortedNodes.length];
+						}
+						this.heldObjects[i] = 1;
+					}
+					else {
+						node.object.update(dt, false);
+					}
+				}
+			}
 
 			// Every node only needs to be updated if this is a forced update, or if both
 			// the parent node and the generic object corresponding to this node are
 			// visible.
 			// Incoming messy code for optimizations!
-			if (nodeVisible) {
+			if (forced || nodeVisible) {
 				boolean wasDirty = false;
 				final GenericObject.Variants variants = genericObject.variants;
 				// A face bone is read from the sequence every frame: its pose is overwritten below and the sequence's is
@@ -597,10 +620,10 @@ public class MdxComplexInstance extends ModelInstance implements SceneUpdateWork
 						if (this.heldObjects == null) {
 							this.heldObjects = new byte[sortedNodes.length];
 						}
-						this.heldObjects[i] = (byte) (objectVisible ? 2 : 1);
+						this.heldObjects[i] = (byte) (nodeVisible ? 2 : 1);
 					}
 					else {
-						object.update(dt, objectVisible);
+						object.update(dt, nodeVisible);
 					}
 				}
 
@@ -755,12 +778,42 @@ public class MdxComplexInstance extends ModelInstance implements SceneUpdateWork
 	 */
 	private float[] boneMatrices(final int floats) {
 		if (this.bonesPosed) {
-			return this.nodeMatrices;
+			return this.hiddenBones == 0 ? this.nodeMatrices : matricesWithoutHiddenBones(floats);
 		}
 		if (noBones.length < floats) {
 			noBones = new float[floats];
 		}
 		return noBones;
+	}
+
+	/**
+	 * The mesh on a hidden bone is not drawn: it is drawn together in the bone's pivot, where the nearest shown node
+	 * above carries it, so that a triangle shared with a shown bone stays at the model.
+	 */
+	private float[] matricesWithoutHiddenBones(final int floats) {
+		if (shownBones.length < floats) {
+			shownBones = new float[floats];
+		}
+		final float[] matrices = shownBones;
+		System.arraycopy(this.nodeMatrices, 0, matrices, 0, floats);
+		for (int i = 0, l = floats / SkeletalNode.MATRIX_STRIDE; i < l; i++) {
+			final MdxNode node = this.nodes[i];
+			if (!node.visible) {
+				GenericNode carrier = node.parent;
+				while ((carrier instanceof SkeletalNode) && !carrier.visible) {
+					carrier = carrier.parent;
+				}
+				final Matrix4 carrierMatrix = carrier.getWorldMatrix(hiddenBoneMatrix);
+				final Vector3 at = hiddenBonePivot.set(node.pivot).mul(carrierMatrix);
+				final int base = i * SkeletalNode.MATRIX_STRIDE;
+				Arrays.fill(matrices, base, base + SkeletalNode.MATRIX_STRIDE, 0);
+				matrices[base + Matrix4.M03] = at.x;
+				matrices[base + Matrix4.M13] = at.y;
+				matrices[base + Matrix4.M23] = at.z;
+				matrices[base + Matrix4.M33] = 1;
+			}
+		}
+		return matrices;
 	}
 
 	public void updateBoneTexture() {
@@ -1064,7 +1117,8 @@ public class MdxComplexInstance extends ModelInstance implements SceneUpdateWork
 			// The face bones were overwritten, and the sequence does not set a bone it does not change.
 			this.forced = true;
 		}
-		final boolean forced = this.forced;
+		// Without a sequence nothing else reads the nodes again, and they would stay where the instance first was.
+		final boolean forced = this.forced || ((sequenceId == -1) && this.wasDirty);
 
 		if ((sequenceId != -1) || forced) {
 			if (deferrable && (this.facePlayback == null) && (this.scene == scene) && scene.defer(this)) {
@@ -1534,8 +1588,8 @@ public class MdxComplexInstance extends ModelInstance implements SceneUpdateWork
 	public boolean intersectRayWithCollision(final Ray ray, final Vector3 intersection, final boolean alwaysUseMesh,
 			final boolean onlyUseMesh) {
 		if (onlyUseMesh && isLazyLoad() && this.model.ok && ((MdxModel) this.model).isMeshAlphaStatic()) {
-			// The triangles are tried in the instance's own space and none of them depends on the animation: one that
-			// was never in view needs its place, not its nodes.
+			// The triangles are tried in the instance's own space, and where the bones put them is read from the model:
+			// one that was never in view needs its place, not its nodes.
 			if (this.dirty) {
 				recalculateTransformation();
 			}
@@ -1560,11 +1614,13 @@ public class MdxComplexInstance extends ModelInstance implements SceneUpdateWork
 			}
 		}
 		if (collisionShapes.isEmpty() || alwaysUseMesh) {
+			CollisionShape.beginPosedRay(ray, this);
 			for (final Geoset geoset : mdxModel.geosets) {
 				if (geoset.pickVertices != null) {
 					geoset.getAlpha(alphaHeap, this.sequence, this.frame, this.counter);
 					if (alphaHeap[0] > 0) {
-						if (CollisionShape.intersectRayTriangles(ray, this, geoset, intersection)) {
+						if (CollisionShape.intersectPosedTriangles(this, geoset, this.sequence, this.frame, this.counter,
+								intersection)) {
 							return true;
 						}
 					}

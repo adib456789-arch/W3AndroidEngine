@@ -1448,7 +1448,7 @@ final class ProfilePages {
 	/** The name of an achievement: the game's name of its reward, else one made from its rule. */
 	private String achievementName(final ProfileData of, final AchievementDefs.Def def) {
 		final String key = AchievementRules.textKey(def.id);
-		final String named = key == null ? null : this.s.glue(key + "_NAME", null);
+		final String named = key == null ? null : GlueText.inLauncherLanguage(this.s.glue(key + "_NAME", null));
 		if (named != null) {
 			return GlueText.plain(named);
 		}
@@ -1481,7 +1481,7 @@ final class ProfilePages {
 		final String key = AchievementRules.textKey(def.id);
 		String description = null;
 		if (key != null) {
-			final String raw = this.s.glue(key + "_DESC", null);
+			final String raw = GlueText.inLauncherLanguage(this.s.glue(key + "_DESC", null));
 			if (raw != null) {
 				description = GlueText.plain(raw).replace(" in Reforged Mode", "")
 						.replace("games in matchmaking", "melee games").replace("in Tournaments", "in multiplayer games");

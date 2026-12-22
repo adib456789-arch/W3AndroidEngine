@@ -294,6 +294,8 @@ Android installiert die Release-Version nicht über diese Kopie, weil sie mit ei
     <string name="update_continue">Weiter</string>
     <string name="options_animated">Animated background</string>
     <string name="options_particles">Particle Quality</string>
+    <string name="options_fire_quality">Feuerqualität</string>
+    <string name="options_fire_quality_tip">Wie viel Feuer beschädigte Gebäude zeigen; niedriger ist auf schwächeren Geräten schneller.</string>
     <string name="options_low">Niedrig</string>
     <string name="options_medium">Mittel</string>
     <string name="options_high">Hoch</string>
@@ -832,6 +834,16 @@ Android installiert die Release-Version nicht über diese Kopie, weil sie mit ei
     <string name="glue_rank_gladiator">Gladiator</string>
     <string name="glue_rank_champion">Champion</string>
     <string name="glue_highest_rank_label">Höchster Rang</string>
+    <string name="glue_level">Stufe</string>
+    <string name="glue_unranked">Ohne Rang</string>
+    <string name="glue_profile_list">Profilliste</string>
+    <string name="glue_colon_wins">Siege:</string>
+    <string name="glue_colon_losses">Niederlagen:</string>
+    <string name="glue_colon_win_percentage">Siege in %:</string>
+    <string name="glue_colon_current_icon">Aktuelles Symbol:</string>
+    <string name="glue_key_select_icon">Symbol wählen</string>
+    <string name="glue_bnet_icon_tip2">Benötigte Siege: %d</string>
+    <string name="glue_difficulty_text">Legt fest, wie schwer die Missionen der Kampagnen sind.</string>
     <string name="profile_ach_chapters">Kapitel</string>
     <string name="profile_ach_none">Diese Spieldaten enthalten keine Erfolge.</string>
     <string name="profile_ach_wins">%1$s-Siege: %2$d</string>

@@ -27,6 +27,7 @@ import com.etheller.warsmash.datasources.GraphicsSettings;
 import com.etheller.warsmash.datasources.LayeredDataSource;
 import com.etheller.warsmash.launcher.CustomCampaigns;
 import com.etheller.warsmash.launcher.GameResult;
+import com.etheller.warsmash.launcher.MapFiles;
 import com.etheller.warsmash.launcher.MapIssue;
 import com.etheller.warsmash.launcher.MapIssueException;
 import com.etheller.warsmash.lan.LanGameStart;
@@ -781,6 +782,27 @@ final class MenuMapStart {
 	}
 
 	/**
+	 * The LAN game's map by its name in the game data when the copy found was extracted from there, else its file: a
+	 * replay of the game opens after the extracted copy is gone.
+	 */
+	private String lanMapName(final LanGameStart lan) {
+		final String file = lan.mapFile();
+		final String name = MapFiles.dataName(file);
+		if (!name.equals(file)) {
+			try {
+				if (LanGameStart.sameMap(this.menu.dataSource, name, lan.setup().map)
+						&& LanGameStart.sameMap(this.menu.lanDataSource(), name, lan.setup().map)) {
+					return name;
+				}
+			}
+			catch (final IOException | RuntimeException e) {
+				Log.warn("LAN: " + name + " is not read from the game data: " + e);
+			}
+		}
+		return file;
+	}
+
+	/**
 	 * Starts a LAN game: the map's setup is read the way a single player start reads it, with the lobby's slots, teams
 	 * and colors put over it and the start locations drawn from the game's shared seed, then the map is loaded and the
 	 * game waits for the host's go.
@@ -788,7 +810,7 @@ final class MenuMapStart {
 	 * @return false when the map cannot be read
 	 */
 	boolean startLan(final LanGameStart lan) {
-		final String mapFilename = lan.mapFile();
+		final String mapFilename = lanMapName(lan);
 		this.startLocationRandomOverride = new Random(lan.setup().seed);
 		try {
 			if (!prepareMapConfigs(mapFilename)) {

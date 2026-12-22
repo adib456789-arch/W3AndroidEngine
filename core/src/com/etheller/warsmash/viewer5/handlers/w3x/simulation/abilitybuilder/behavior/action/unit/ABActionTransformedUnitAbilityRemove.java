@@ -65,6 +65,7 @@ public class ABActionTransformedUnitAbilityRemove implements ABAction {
 				}
 			}
 			TransformationHandler.setUnitID(game, localStore, u1, baseType, isKeepRatios, perm, null, abil, true);
+			TransformationHandler.dropTimedForm(game, u1, abil);
 		}
 	}
 

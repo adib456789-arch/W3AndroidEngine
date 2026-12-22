@@ -584,7 +584,7 @@ final class HeroArenaHud implements Disposable {
 		this.layout.raceBars = forced != null ? forced : this.raceNine[ArenaFrameRace.HUMAN] != null;
 		this.layout.frameBottomShare = this.raceNine[ArenaFrameRace.HUMAN] != null ? 0.85f : 1f;
 		this.layout.layout(viewport.getScreenWidth(), viewport.getScreenHeight(), Gdx.graphics.getPpiY(),
-				TouchHudLayout.effective().skillGap());
+				Gdx.graphics.getDensity(), TouchHudLayout.effective().skillGap());
 		blockUsualDesign(this.usualDesign);
 		TouchHudLayout.effective().place(Element.ABILITIES, this.usualDesign, this.screen[0], this.screen[1],
 				this.screen[3], this.screen[4], this.placedDesign);
@@ -617,6 +617,33 @@ final class HeroArenaHud implements Disposable {
 	void editorBlockUsual(final float[] out) {
 		layout();
 		blockUsualDesign(out);
+	}
+
+	/** The left edge of the shown buttons on the right that reach above this height, in the interface's units, or NaN. */
+	float buttonsLeft(final float bottom) {
+		float left = Float.NaN;
+		if (this.gridMode) {
+			if (worldY(this.layout.block[1] + this.layout.block[3]) > bottom) {
+				left = this.layout.block[0];
+			}
+		}
+		else {
+			for (int i = 0; i < this.slots.length; i++) {
+				left = leftOver(this.slots[i], this.layout.abilities[i], bottom, left);
+			}
+			for (int i = 0; i < this.minionSlots.length; i++) {
+				left = leftOver(this.minionSlots[i], minionCircle(i), bottom, left);
+			}
+		}
+		return Float.isNaN(left) ? left : worldX(left);
+	}
+
+	private float leftOver(final Slot slot, final float[] circle, final float bottom, final float left) {
+		if (!slot.shown || (worldY(circle[1] + circle[2]) <= bottom)) {
+			return left;
+		}
+		final float own = circle[0] - circle[2];
+		return Float.isNaN(left) ? own : Math.min(left, own);
 	}
 
 	private void toPixels(final float[] design, final float[] out) {
@@ -832,6 +859,9 @@ final class HeroArenaHud implements Disposable {
 					if (icon == null) {
 						icon = sameArtIcon(unit, slot.texture);
 					}
+					if ((icon == null) && !attribute) {
+						icon = ownPlaceIcon(unit, onIcon);
+					}
 					if (icon == null) {
 						icon = followUpIcon(unit, k);
 					}
@@ -959,6 +989,23 @@ final class HeroArenaHud implements Disposable {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * A skill with no button of its own (a channel without the visible option): the unowned card button in the place
+	 * the skill's data names, which the map gives to the spell that is cast for it.
+	 */
+	private CommandCardIcon ownPlaceIcon(final ArenaHudModel unit, final IconUI skillIcon) {
+		if ((skillIcon == null) || (skillIcon.getButtonPositionX() < 0) || (skillIcon.getButtonPositionY() < 0)
+				|| (skillIcon.getButtonPositionX() >= MeleeUI.COMMAND_CARD_WIDTH)
+				|| (skillIcon.getButtonPositionY() >= MeleeUI.COMMAND_CARD_HEIGHT)) {
+			return null;
+		}
+		final CommandCardIcon icon = this.ui.commandCard[skillIcon.getButtonPositionY()][skillIcon
+				.getButtonPositionX()];
+		return icon.isVisible() && !icon.isMenuButton() && (icon.getTexture() != null) && (icon.getOrderId() != 0)
+				&& !skippedCommand(icon.getOrderId()) && !this.skillIcons.contains(icon)
+				&& !ownedBySkill(unit, icon.getAbilityHandleId()) ? icon : null;
 	}
 
 	/**
@@ -2886,6 +2933,10 @@ final class HeroArenaHud implements Disposable {
 			}
 			if (this.carrying) {
 				this.carrying = false;
+				if (this.ui.draggingItem == null) {
+					// A selection that changed under the finger took the item out of it.
+					return true;
+				}
 				final Part over = partAt(x, y);
 				if (over == Part.ITEM) {
 					final CommandCardIcon target = inventoryIcon(this.hitIndex, this.ui.inventoryWidth);
@@ -3261,6 +3312,12 @@ final class HeroArenaHud implements Disposable {
 		final int order;
 		if (this.pressed == Part.ITEM) {
 			final CommandCardIcon icon = inventoryIcon(this.pressedIndex, this.ui.inventoryWidth);
+			if (!icon.isUsable()) {
+				// The unit lost its item, or the console its unit, since the finger went down.
+				this.wheel.cancel();
+				this.pressed = Part.NONE;
+				return true;
+			}
 			order = icon.getOrderId();
 			if (!waitsFor(order)) {
 				icon.onClick(com.badlogic.gdx.Input.Buttons.LEFT);

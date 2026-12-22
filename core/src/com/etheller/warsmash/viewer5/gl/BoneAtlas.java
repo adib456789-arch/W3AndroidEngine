@@ -18,7 +18,8 @@ public class BoneAtlas {
 	private final GL20 gl;
 	private final DataTexture[] textures = new DataTexture[TEXTURE_COUNT];
 	private int textureIndex;
-	private float[] data = new float[WIDTH * 4 * 16];
+	/** Starts at one row and grows: each of the small scenes of the interface has an atlas, with a model or two. */
+	private float[] data = new float[WIDTH * 4];
 	private FloatBuffer heap;
 	private int usedTexels;
 	private int stamp;

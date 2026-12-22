@@ -330,6 +330,7 @@ final class CUnitPlacement {
 		final float prevY = self.getY();
 		self.setX(newX);
 		self.setY(newY);
+		self.clearStepDistance();
 		collision.translate(self, newX - prevX, newY - prevY);
 		checkRegionEvents(self, regionManager);
 	}

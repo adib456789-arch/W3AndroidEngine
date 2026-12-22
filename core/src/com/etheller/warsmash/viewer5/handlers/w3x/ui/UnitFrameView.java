@@ -121,6 +121,27 @@ final class UnitFrameView {
 		return unit.isHidden() || !unit.isVisible(this.viewer.simulation, this.viewer.getLocalPlayerIndex());
 	}
 
+	/**
+	 * Whether a unit that was just hidden leaves the selection, by the rule the scripts' selection has: a worker inside
+	 * a mine or the building it makes stays selected; a unit in a hold (it is paused there), one the player does not
+	 * control and one a spell took out of the game (the frame of its step has it no more) do not.
+	 */
+	boolean leavesSelection(final RenderUnit hidden) {
+		if (!unit(hidden)) {
+			return presentedFrame() != null;
+		}
+		if (!isHiddenFromLocal()) {
+			return false;
+		}
+		if (this.units != null) {
+			final int flags = this.units.flags[this.row];
+			return ((flags & UnitFrameState.PAUSED) != 0) || ((flags & UnitFrameState.CONTROL_SHARED) == 0);
+		}
+		final CUnit unit = this.liveUnit.getSimulationUnit();
+		return unit.isPaused() || unit.isRemovalPending() || unit.isRemovedFromGame() || !this.viewer.simulation.getPlayer(unit.getPlayerIndex())
+				.hasAlliance(this.viewer.getLocalPlayerIndex(), CAllianceType.SHARED_CONTROL);
+	}
+
 	boolean isInvulnerable() {
 		if (this.units != null) {
 			return (this.units.targetClass[this.row] & UnitFrameState.TARGET_INVULNERABLE) != 0;

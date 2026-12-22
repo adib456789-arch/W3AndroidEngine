@@ -19,6 +19,7 @@ import android.widget.TextView;
 import android.view.ViewGroup;
 
 import com.etheller.warsmash.launcher.FrameGeometry;
+import com.etheller.warsmash.launcher.GlueText;
 import com.etheller.warsmash.launcher.ProfileData;
 import com.etheller.warsmash.launcher.AccountXp;
 import com.etheller.warsmash.launcher.AchievementDefs;
@@ -391,7 +392,8 @@ final class ProfileAchievementsPage extends ProfileViews {
 	/** The name of an achievement: the game's name of its reward, else one made from its rule. */
 	String nameOf(final AchievementDefs.Def def) {
 		final String key = AchievementRules.textKey(def.id);
-		final String named = key == null ? null : this.activity.art.string(key + "_NAME", null);
+		final String named = key == null ? null
+				: GlueText.inLauncherLanguage(this.activity.art.string(key + "_NAME", null));
 		if (named != null) {
 			return LauncherKit.glueText(named).toString();
 		}
@@ -444,7 +446,8 @@ final class ProfileAchievementsPage extends ProfileViews {
 	String tipOf(final AchievementDefs.Def def) {
 		final StringBuilder tip = new StringBuilder(nameOf(def));
 		final String key = AchievementRules.textKey(def.id);
-		String description = key == null ? null : this.activity.art.string(key + "_DESC", null);
+		String description = key == null ? null
+				: GlueText.inLauncherLanguage(this.activity.art.string(key + "_DESC", null));
 		if (description != null) {
 			description = LauncherKit.glueText(description).toString().replace(" in Reforged Mode", "")
 					.replace("games in matchmaking", "melee games").replace("in Tournaments", "in multiplayer games");

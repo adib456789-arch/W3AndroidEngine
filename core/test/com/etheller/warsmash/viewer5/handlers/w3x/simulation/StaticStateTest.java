@@ -85,7 +85,7 @@ class StaticStateTest {
 			"simulation.sound.CSoundMixer#unitOption", "simulation.sound.CSoundMixer#audible",
 			// Filled once from constants.
 			"simulation.CUnitClassification#UNIT_EDITOR_KEY_TO_CLASSIFICATION",
-			"simulation.SimulationTypeCodes#CODES",
+			"simulation.SimulationTypeCodes#CODES", "simulation.CItemAbilityArt#SHOWN",
 			"simulation.SimulationChecksum#X_POWER_2N",
 			"simulation.SimulationChecksum#CRC_TABLE",
 			"simulation.orders.OrderIdUtils#orderIdToString", "simulation.orders.OrderIdUtils#stringToOrderId",
@@ -135,6 +135,7 @@ class StaticStateTest {
 			// The engine's settings, read from the ini of the data source the menu and the launcher use; a running game
 			// reads its GameDataConstants copy (see gameDataConstantsAreNotReadInGame).
 			"constants#MAX_PLAYERS", "constants#GAME_VERSION", "constants#MODEL_DETAIL_PARTICLE_FACTOR",
+			"constants#MODEL_DETAIL_FIRE_POINTS",
 			"constants#CATCH_CURSOR", "constants#FULL_SCREEN_MENU_BACKDROP", "constants#FIX_FLAT_FILES_TILESET_LOADING",
 			"constants#ENABLE_MUSIC", "constants#LOAD_UNITS_FROM_WORLDEDIT_DATA",
 			"constants#CRASH_ON_INCOMPATIBLE_132_FEATURES", "constants#INPUT_HOTKEY_MODE",
@@ -200,7 +201,7 @@ class StaticStateTest {
 			"w3x.War3MapViewer#rayHeap", "mdx.AttachmentInstance#visbilityHeap", "mdx.BatchGroup#tempFloat3Array",
 			"mdx.EventObjectEmitter#valueHeap", "mdx.GeometryEmitterFuncs#vectorTemp", "mdx.GeometryEmitterFuncs#vector3Heap", "mdx.GeometryEmitterFuncs#drawCounts",
 			"mdx.LightInstance#vectorHeap", "mdx.LightInstance#scalarHeap",
-			"mdx.MdxComplexInstance#attachingModels", "mdx.MdxComplexInstance#boneUploadScratch", "mdx.MdxComplexInstance#noBones", "mdx.EmitterGroup#sessionLocations", "mdx.EmitterGroup#sessionArrays", "mdx.MdxComplexInstance#UV_NOT_ANIMATED", "mdx.MdxComplexInstance#WHITE_VERTEX_COLOR", "mdx.MdxComplexInstance#NO_REPLACEABLE_TEXTURES",
+			"mdx.MdxComplexInstance#attachingModels", "mdx.MdxComplexInstance#boneUploadScratch", "mdx.MdxComplexInstance#noBones", "mdx.MdxComplexInstance#shownBones", "mdx.EmitterGroup#sessionLocations", "mdx.EmitterGroup#sessionArrays", "mdx.MdxComplexInstance#UV_NOT_ANIMATED", "mdx.MdxComplexInstance#WHITE_VERTEX_COLOR", "mdx.MdxComplexInstance#NO_REPLACEABLE_TEXTURES",
 			"mdx.Particle#latitudeHeap",
 			"mdx.Particle#lifeSpanHeap", "mdx.Particle#gravityHeap", "mdx.Particle#speedHeap", "mdx.Particle#tempVector",
 			"mdx.Particle2#widthHeap", "mdx.Particle2#lengthHeap", "mdx.Particle2#latitudeHeap", "mdx.Particle2#variationHeap",
@@ -208,7 +209,7 @@ class StaticStateTest {
 			"mdx.ParticleEmitter2#emissionRateHeap", "mdx.Ribbon#vectorHeap", "mdx.Ribbon#colorHeap", "mdx.Ribbon#alphaHeap",
 			"mdx.Ribbon#slotHeap",
 			"mdx.SetupSimpleGroups#alphaHeap",
-			"mdx.ModelTop#heap", "mdx.ModelTop#worlds", "mdx.ModelTop#blend",
+			"mdx.RigidPose#heap", "mdx.ModelTop#heap", "mdx.ModelTop#worlds", "mdx.ModelTop#blend",
 			// Tables and shared values filled once from constants, never written.
 			"w3x.DialogueLabels#GROUPS", "w3x.simthread.UiFrameState#ARROW_EVENTS", "w3x.environment.PathingGrid#movetpToMovementType",
 			"w3x.environment.Terrain#colorTags", "w3x.rendersim.ability.AbilityDataUI#CASTER_ART_ATTACHMENT_POINT",
@@ -217,12 +218,15 @@ class StaticStateTest {
 			"w3x.rendersim.RenderSpellEffect#DEFAULT_ANIMATION_QUEUE",
 			"w3x.rendersim.RenderSpellEffect#STAND_ONLY", "w3x.rendersim.RenderSpellEffect#DEATH_ONLY",
 			"w3x.rendersim.RenderSpellEffect#STAND_THEN_DEATH", "w3x.rendersim.RenderUnit#ILLUSION_TINT",
+			"w3x.rendersim.UnitFire#HUMAN", "w3x.rendersim.UnitFire#ORC", "w3x.rendersim.UnitFire#UNDEAD",
+			"w3x.rendersim.UnitFire#NIGHT_ELF",
 			"w3x.rendersim.RenderUnitTypeData#CLASSIC_MODEL_QUALITIES", "w3x.replay.GameReplays#DATA_FILES",
 			// The platform's JPEG writer for Capture a Bug's screenshot, installed once at start, and the fixed sizes and
 			// qualities it tries; nothing a game's state depends on.
 			"w3x.replay.BugShot#encoder", "w3x.replay.BugShot#WIDTHS", "w3x.replay.BugShot#QUALITIES",
 			"w3x.replay.W3gReplay#MAGIC", "w3x.ui.ControlGroupBar#NORMAL", "w3x.ui.ControlGroupBar#PUSHED",
 			"w3x.ui.ControlGroupBar#HIGHLIGHT", "w3x.ui.GameOptions#PARTICLE_FACTORS",
+			"w3x.ui.GameOptions#FIRE_POINTS",
 			"w3x.ui.mapsetup.AdvancedOptionsPane#OBSERVER_ITEMS", "w3x.ui.mapsetup.AdvancedOptionsPane#VISIBILITY_ITEMS",
 			"w3x.ui.mapsetup.MapListContainer#TEST_MAP_FOLDERS", "w3x.ui.MeleeAllianceDialog#ALLY_TYPES",
 			"w3x.ui.MeleeChat#PLAYER_TEXT_COLORS", "w3x.ui.MeleeScoreScreen#COLUMN_KEYS",
@@ -235,7 +239,7 @@ class StaticStateTest {
 			"w3x.ui.ReforgedLoadingScreen#BACKGROUNDS", "w3x.ui.ReforgedLoadingScreen#RACE_CRESTS",
 			"w3x.ui.ReforgedLoadingScreen#RACE_ICONS", "w3x.ui.ReforgedLoadingScreen#PLAYER_COLORS",
 			"w3x.ui.replay.ReplayPanel#SPEEDS", "w3x.Variations#CLIFF_VARS", "w3x.Variations#CITY_CLIFF_VARS",
-			"w3x.War3MapViewer#ORIGIN_STRING_LIST", "mdx.FilterMode#ERROR_DEFAULT", "mdx.FilterMode#MODULATE_2X", "mdx.ModelTop#DIRECTIONS", "mdx.ModelTop#UPWARD", "mdx.ModelTop#FORM_TAGS", "mdx.ModelTop#UPGRADE_LEVELS",
+			"w3x.War3MapViewer#ORIGIN_STRING_LIST", "mdx.FilterMode#ERROR_DEFAULT", "mdx.FilterMode#MODULATE_2X", "mdx.Geoset#NO_PIECES", "mdx.ModelTop#DIRECTIONS", "mdx.ModelTop#UPWARD", "mdx.ModelTop#FORM_TAGS", "mdx.ModelTop#UPGRADE_LEVELS",
 			"mdx.FilterMode#MODULATE", "mdx.FilterMode#ADDITIVE_ALPHA", "mdx.FilterMode#BLEND",
 			"mdx.ReplaceableIds#REPLACEABLE_ID_TO_STR", "mdx.ReplaceableIds#TEAM_TEXTURE_COUNTS", "mdx.Sd#forcedInterpMap", "mdx.Sd#defVals", "mdx.SdSequence#NO_TANS",
 			"mdx.Sequence#PRIMARY_TAGS", "mdx.Sequence#SECONDARY_TAGS",
@@ -291,6 +295,7 @@ class StaticStateTest {
 			// an instance took on that thread lately; no game's state.
 			"core.viewer5.SceneUpdateWorkers#configured", "core.viewer5.SceneUpdateWorkers#instance",
 			"core.viewer5.SceneUpdateWorkers#nanosPerInstance",
+			"core.viewer5.SceneUpdateWorkers#frameId", "core.viewer5.SceneUpdateWorkers#frameAverage", "core.viewer5.SceneUpdateWorkers#targetSeconds", "core.viewer5.SceneUpdateWorkers#knownCap", "core.viewer5.SceneUpdateWorkers#knownWidth", "core.viewer5.SceneUpdateWorkers#knownHeight", "core.viewer5.SceneUpdateWorkers#refreshReadAt", "core.viewer5.SceneUpdateWorkers#workersOn", "core.viewer5.SceneUpdateWorkers#holdUntil", "core.viewer5.SceneUpdateWorkers#holdNanos", "core.viewer5.SceneUpdateWorkers#lastSwitchOff", "core.viewer5.SceneUpdateWorkers#failedSwitchOffs",
 			// Constant tables of the BC7 texture format.
 			"core.viewer5.handlers.blp.Bc7Decoder#PARTITIONS_2", "core.viewer5.handlers.blp.Bc7Decoder#PARTITIONS_3", "core.viewer5.handlers.blp.Bc7Decoder#ANCHOR_2", "core.viewer5.handlers.blp.Bc7Decoder#ANCHOR_3_A",
 			"core.viewer5.handlers.blp.Bc7Decoder#ANCHOR_3_B", "core.viewer5.handlers.blp.Bc7Decoder#WEIGHTS_2", "core.viewer5.handlers.blp.Bc7Decoder#WEIGHTS_3", "core.viewer5.handlers.blp.Bc7Decoder#WEIGHTS_4",
@@ -300,6 +305,7 @@ class StaticStateTest {
 			// Touch input of the one screen and the player's finger; owned by the input code, not by a game.
 			"core.input.touch.OnscreenKeyboard#coveredHeightPixels",
 			"core.input.touch.OnscreenKeyboard#physicalKeyboard", "core.input.touch.OnscreenKeyboard#textFieldFocused",
+			"core.input.touch.OnscreenKeyboard#textFieldFocusListener",
 			"core.input.touch.TouchInputRouter#installed",
 			"core.input.touch.TouchInputRouter#interceptor", "core.input.touch.TouchHudLayout#installed",
 			"core.input.touch.VirtualCursor#active", "core.input.touch.VirtualCursor#x", "core.input.touch.VirtualCursor#y",
@@ -384,6 +390,7 @@ class StaticStateTest {
 			// gameDataConstantsAreNotReadInGame).
 			"core.util.WarsmashConstants#MAX_PLAYERS", "core.util.WarsmashConstants#GAME_VERSION",
 			"core.util.WarsmashConstants#MODEL_DETAIL_PARTICLE_FACTOR", "core.util.WarsmashConstants#CATCH_CURSOR",
+			"core.util.WarsmashConstants#MODEL_DETAIL_FIRE_POINTS",
 			"core.util.WarsmashConstants#FULL_SCREEN_MENU_BACKDROP",
 			"core.util.WarsmashConstants#FIX_FLAT_FILES_TILESET_LOADING", "core.util.WarsmashConstants#ENABLE_MUSIC",
 			"core.util.WarsmashConstants#LOAD_UNITS_FROM_WORLDEDIT_DATA",
@@ -396,7 +403,7 @@ class StaticStateTest {
 			"core.util.UploadStaging#kept", "core.util.UploadStaging#oversized",
 			// Tables, arrays and sets filled once when the class loads and never written again (object data field lists,
 			// launcher menus and names, skin art, anchor priorities, decoder tables, lookup maps).
-			"core.datasources.AssetPathFallback#GRAPHICS_PACKAGES", "core.datasources.GameLanguage#NAMES", "core.datasources.GameLanguage#skinLanguage", "core.datasources.GameLanguage#gameLanguage", "core.util.ImageUtils#PREFETCHED", "core.util.OffHeapBlock#LIVE", "core.util.ImageUtils#prefetchExecutor", "core.util.ImageUtils#recordedTextures", "core.util.ImageUtils#recordingThread", "core.datasources.GraphicsSettings#TEXTURE_SIZES",
+			"core.datasources.AssetPathFallback#GRAPHICS_PACKAGES", "core.datasources.GameLanguage#NAMES", "core.datasources.GameLanguage#skinLanguage", "core.datasources.GameLanguage#gameLanguage", "core.datasources.GameLanguage#dataLanguage", "core.util.ImageUtils#PREFETCHED", "core.util.OffHeapBlock#LIVE", "core.util.ImageUtils#prefetchExecutor", "core.util.ImageUtils#recordedTextures", "core.util.ImageUtils#recordingThread", "core.datasources.GraphicsSettings#TEXTURE_SIZES",
 			"core.datasources.GraphicsSettings#RENDER_SCALES", "core.datasources.GraphicsSettings#SHARPENING_LEVELS", "core.launcher.LauncherOptions#SHARPENING_NAMES", "core.datasources.GraphicsSettings#deviceMemoryMb", "core.datasources.GraphicsSettings#SOFTWARE_RENDERERS", "core.launcher.LauncherOptions#RENDER_SCALES",
 			"core.launcher.LauncherOptions#FRAME_CAPS", "core.launcher.LauncherOptions#FRAME_CAP_NAMES",
 			"core.datasources.LayeredDataSource#OTHER_PICTURES", "core.launcher.CampaignResult#ROWS",

@@ -54,8 +54,9 @@ class NoRenderControllerTest {
 		controller.removeUnit(null);
 		controller.removeItem(null);
 		controller.setTerrainDeformation(0, 0, 1, 1, new float[1]);
+		controller.blightGroundChanged(new float[2]);
 		assertEquals(List.of("createUnit", "createDestructableZ", "createTextTag", "removeUnit", "removeItem",
-				"setTerrainDeformation"),
+				"setTerrainDeformation", "blightGroundChanged"),
 				this.calls);
 	}
 

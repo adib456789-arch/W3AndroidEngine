@@ -1,5 +1,12 @@
 package com.etheller.warsmash.viewer5.handlers.w3x.simulation;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.CAbility;
+
 final class CUnitAggroState {
 	int nextCallForHelpTick;
 	CUnit pendingAttackBackSource;
@@ -11,6 +18,8 @@ final class CUnitAggroState {
 	boolean fightFromHelpCall;
 	boolean pendingAttackBackFromArea;
 	int fleeMoveResetCount = -1;
+	/** The attack-move under way is a flight, not an order given to the unit. */
+	boolean fleeingOnAttackMove;
 	CUnit.CreepCamp creepCamp;
 	boolean guarding;
 	boolean guardPositionRemoved;
@@ -27,4 +36,16 @@ final class CUnitAggroState {
 	boolean postSet;
 	boolean postFight;
 	boolean postFightFromArea;
+	int nextSpellHelpTick;
+	int idleChannelLooks;
+	/** The units within the range of each spell that a computer player's unit casts on those who come near. */
+	Map<CAbility, List<CUnit>> spellRangeUnits;
+	int spellRangeAbilities;
+
+	void addSpellRange(final CAbility ability) {
+		if (this.spellRangeUnits == null) {
+			this.spellRangeUnits = new LinkedHashMap<>();
+		}
+		this.spellRangeUnits.computeIfAbsent(ability, (key) -> new ArrayList<>());
+	}
 }

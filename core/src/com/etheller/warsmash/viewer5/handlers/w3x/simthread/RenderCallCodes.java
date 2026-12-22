@@ -147,6 +147,9 @@ public final class RenderCallCodes {
 	/** a = item. */
 	public static final int ITEM_REMOVE = 164;
 
+	/** o0 = corner positions (x, y pairs). */
+	public static final int BLIGHT_GROUND = 165;
+
 	private RenderCallCodes() {
 	}
 }

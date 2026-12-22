@@ -1,6 +1,7 @@
 package com.etheller.warsmash.viewer5.handlers.w3x.simthread;
 
 import java.util.EnumSet;
+import java.util.Iterator;
 
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.utils.IntMap;
@@ -119,7 +120,9 @@ public final class RenderEventPlayer {
 	private final Resolver resolver;
 	private final CSimulation simulation;
 	private final WorldPeers peers;
+	private static final int FIRST_PRUNE = 64;
 	private final IntMap<Object> proxied = new IntMap<>();
+	private int pruneAt = FIRST_PRUNE;
 	private BufferedAnimationListener.Player animations;
 
 	/**
@@ -132,6 +135,29 @@ public final class RenderEventPlayer {
 		this.resolver = resolver;
 		this.simulation = simulation;
 		this.peers = peers;
+	}
+
+	/**
+	 * Keeps what an id names until it is removed. Many are never removed by the simulation (an effect that plays once,
+	 * the text of a bounty), and each names the unit it was on, so the finished ones are dropped as their number grows.
+	 */
+	private void keep(final int id, final Object component) {
+		if (this.proxied.size >= this.pruneAt) {
+			for (final Iterator<IntMap.Entry<Object>> it = this.proxied.iterator(); it.hasNext();) {
+				if (isOver(it.next().value)) {
+					it.remove();
+				}
+			}
+			this.pruneAt = Math.max(FIRST_PRUNE, this.proxied.size * 2);
+		}
+		if (component != null) {
+			this.proxied.put(id, component);
+		}
+	}
+
+	private static boolean isOver(final Object component) {
+		return component instanceof TextTag ? ((TextTag) component).isOver()
+				: (component instanceof SimulationRenderComponent) && ((SimulationRenderComponent) component).isOver();
 	}
 
 	/** Where the animation listener events go; without one they are not accepted. */
@@ -210,18 +236,18 @@ public final class RenderEventPlayer {
 			break;
 		}
 		case RenderCallCodes.LIGHTNING_PLAIN:
-			this.proxied.put(e.a, this.target.createLightning(this.simulation, (String) e.o0, unit(e.c), unit(e.d)));
+			keep(e.a, this.target.createLightning(this.simulation, (String) e.o0, unit(e.c), unit(e.d)));
 			break;
 		case RenderCallCodes.LIGHTNING_PLAIN_DURATION:
-			this.proxied.put(e.a, this.target.createLightning(this.simulation, (String) e.o0, unit(e.c), unit(e.d),
+			keep(e.a, this.target.createLightning(this.simulation, (String) e.o0, unit(e.c), unit(e.d),
 					duration(e)));
 			break;
 		case RenderCallCodes.LIGHTNING_ABILITY:
-			this.proxied.put(e.a, this.target.createAbilityLightning(this.simulation, id(e.b), unit(e.c), unit(e.d),
+			keep(e.a, this.target.createAbilityLightning(this.simulation, id(e.b), unit(e.c), unit(e.d),
 					(int) e.f1));
 			break;
 		case RenderCallCodes.LIGHTNING_ABILITY_DURATION:
-			this.proxied.put(e.a, this.target.createAbilityLightning(this.simulation, id(e.b), unit(e.c), unit(e.d),
+			keep(e.a, this.target.createAbilityLightning(this.simulation, id(e.b), unit(e.c), unit(e.d),
 					(int) e.f1, duration(e)));
 			break;
 		case RenderCallCodes.LIGHTNING_SET_COLOR: {
@@ -234,14 +260,14 @@ public final class RenderEventPlayer {
 		}
 		case RenderCallCodes.LIGHTNING_REMOVE:
 		case RenderCallCodes.COMPONENT_REMOVE: {
-			final SimulationRenderComponent component = (SimulationRenderComponent) this.proxied.get(e.a);
+			final SimulationRenderComponent component = (SimulationRenderComponent) this.proxied.remove(e.a);
 			if (component != null) {
 				component.remove();
 			}
 			break;
 		}
 		case RenderCallCodes.UBERSPLAT_STATIC:
-			this.proxied.put(e.a, this.target.createStaticUberSplat(e.f0, e.f1, id(e.b)));
+			keep(e.a, this.target.createStaticUberSplat(e.f0, e.f1, id(e.b)));
 			break;
 		case RenderCallCodes.UNIT_CREATE:
 			if (this.peers == null) {
@@ -385,15 +411,15 @@ public final class RenderEventPlayer {
 			this.target.spawnTemporarySpellEffectOnUnit(unit(e.a), id(e.b), (CEffectType) e.o0);
 			break;
 		case RenderCallCodes.PERSISTENT_EFFECT_ON_UNIT:
-			this.proxied.put(e.a, this.target.spawnPersistentSpellEffectOnUnit(unit(e.b), id(e.c),
+			keep(e.a, this.target.spawnPersistentSpellEffectOnUnit(unit(e.b), id(e.c),
 					(CEffectType) e.o0));
 			break;
 		case RenderCallCodes.PERSISTENT_EFFECT_ON_UNIT_INDEXED:
-			this.proxied.put(e.a, this.target.spawnPersistentSpellEffectOnUnit(unit(e.b), id(e.c),
+			keep(e.a, this.target.spawnPersistentSpellEffectOnUnit(unit(e.b), id(e.c),
 					(CEffectType) e.o0, e.d));
 			break;
 		case RenderCallCodes.EFFECT_ON_POINT:
-			this.proxied.put(e.a, this.target.spawnSpellEffectOnPoint(e.f0, e.f1, e.f2, id(e.c), (CEffectType) e.o0,
+			keep(e.a, this.target.spawnSpellEffectOnPoint(e.f0, e.f1, e.f2, id(e.c), (CEffectType) e.o0,
 					e.d));
 			break;
 		case RenderCallCodes.TEMPORARY_EFFECT_ON_POINT:
@@ -401,24 +427,24 @@ public final class RenderEventPlayer {
 			break;
 		case RenderCallCodes.EFFECT_OVER_DESTRUCTABLE:
 			if (this.target instanceof ValueTarget) {
-				this.proxied.put(e.a, ((ValueTarget) this.target).createSpellEffectOverDestructable(unit(e.b),
+				keep(e.a, ((ValueTarget) this.target).createSpellEffectOverDestructable(unit(e.b),
 						destructable(e.c), id(e.d), e.f0, (int) e.f1));
 				break;
 			}
-			this.proxied.put(e.a, this.target.createSpellEffectOverDestructable(unit(e.b), destructable(e.c),
+			keep(e.a, this.target.createSpellEffectOverDestructable(unit(e.b), destructable(e.c),
 					id(e.d), e.f0));
 			break;
 		case RenderCallCodes.ABILITY_SOUND:
-			this.proxied.put(e.a, this.target.spawnAbilitySoundEffect(unit(e.b), id(e.c)));
+			keep(e.a, this.target.spawnAbilitySoundEffect(unit(e.b), id(e.c)));
 			break;
 		case RenderCallCodes.ABILITY_SOUND_LOOP:
-			this.proxied.put(e.a, this.target.loopAbilitySoundEffect(unit(e.b), id(e.c)));
+			keep(e.a, this.target.loopAbilitySoundEffect(unit(e.b), id(e.c)));
 			break;
 		case RenderCallCodes.ABILITY_SOUND_STOP:
 			this.target.stopAbilitySoundEffect(unit(e.b), id(e.c));
 			break;
 		case RenderCallCodes.ABILITY_SOUND_AT_POINT:
-			this.proxied.put(e.a, this.target.spawnAbilitySoundEffect(e.f0, e.f1, id(e.c), e.d == 1));
+			keep(e.a, this.target.spawnAbilitySoundEffect(e.f0, e.f1, id(e.c), e.d == 1));
 			break;
 		case RenderCallCodes.SELECTION_REPLACEMENT:
 			this.target.unitPreferredSelectionReplacement(unit(e.a), unit(e.b));
@@ -485,6 +511,9 @@ public final class RenderEventPlayer {
 		case RenderCallCodes.BLIGHT:
 			this.target.blightChanged((float[]) e.o0, e.c == 1);
 			break;
+		case RenderCallCodes.BLIGHT_GROUND:
+			this.target.blightGroundChanged((float[]) e.o0);
+			break;
 		case RenderCallCodes.TERRAIN_DEFORMATION:
 			this.target.setTerrainDeformation(e.a, e.b, e.c, e.d, (float[]) e.o0);
 			break;
@@ -493,24 +522,24 @@ public final class RenderEventPlayer {
 			break;
 		case RenderCallCodes.TEXT_TAG_SPAWN_AMOUNT:
 			if (this.target instanceof ValueTarget) {
-				this.proxied.put(e.a, ((ValueTarget) this.target).spawnTextTag(unit(e.b), (TextTagConfigType) e.o0,
+				keep(e.a, ((ValueTarget) this.target).spawnTextTag(unit(e.b), (TextTagConfigType) e.o0,
 						null, e.d, e.c == 1, e.f0, e.f1));
 				break;
 			}
-			this.proxied.put(e.a, this.target.spawnTextTag(unit(e.b), (TextTagConfigType) e.o0, e.d));
+			keep(e.a, this.target.spawnTextTag(unit(e.b), (TextTagConfigType) e.o0, e.d));
 			break;
 		case RenderCallCodes.TEXT_TAG_SPAWN_MESSAGE: {
 			final BufferingRenderController.TextTagMessage message = (BufferingRenderController.TextTagMessage) e.o0;
 			if (this.target instanceof ValueTarget) {
-				this.proxied.put(e.a, ((ValueTarget) this.target).spawnTextTag(unit(e.b), message.type,
+				keep(e.a, ((ValueTarget) this.target).spawnTextTag(unit(e.b), message.type,
 						message.message, 0, e.c == 1, e.f0, e.f1));
 				break;
 			}
-			this.proxied.put(e.a, this.target.spawnTextTag(unit(e.b), message.type, message.message));
+			keep(e.a, this.target.spawnTextTag(unit(e.b), message.type, message.message));
 			break;
 		}
 		case RenderCallCodes.TEXT_TAG_CREATE:
-			this.proxied.put(e.a, this.target.createTextTag());
+			keep(e.a, this.target.createTextTag());
 			break;
 		case RenderCallCodes.TEXT_TAG_DESTROY: {
 			final TextTag tag = (TextTag) this.proxied.remove(e.a);

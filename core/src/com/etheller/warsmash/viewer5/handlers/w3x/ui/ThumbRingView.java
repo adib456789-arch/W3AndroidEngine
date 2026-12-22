@@ -23,7 +23,6 @@ final class ThumbRingView implements Disposable {
 	private static final float TABLET_HEIGHT_PART = 0.15f;
 	private static final float PHONE_HEIGHT_PART = 0.18f;
 	private static final float MIN_MM = 9f;
-	private static final float TABLET_MIN_HEIGHT_INCHES = 4f;
 	private static final float IDLE_ALPHA = 0.35f;
 	private static final float HELD_ALPHA = 0.7f;
 	private static final int TEXTURE = 128;
@@ -117,7 +116,8 @@ final class ThumbRingView implements Disposable {
 	void usualRect(final float hudScale, final float[] screen, final float[] out) {
 		final float screenHeight = this.uiViewport.getScreenHeight();
 		final float ppi = Math.max(1f, Gdx.graphics.getPpiY());
-		final boolean tablet = (screenHeight / ppi) >= TABLET_MIN_HEIGHT_INCHES;
+		final boolean tablet = ArenaHudLayout.isTablet(this.uiViewport.getScreenWidth(), screenHeight, ppi,
+				Gdx.graphics.getDensity());
 		final float wanted = (tablet ? TABLET_HEIGHT_PART : PHONE_HEIGHT_PART) * screenHeight * hudScale;
 		final float diameter = Math.max(wanted, (MIN_MM / 25.4f) * ppi);
 		final float perDesign = screenHeight / screen[2];

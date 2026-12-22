@@ -83,10 +83,10 @@ public class ArenaLearnTapTest {
 	/** The plus of each skill button, on phones and tablets: a thumb's size, and no tap on it goes to another button. */
 	@Test
 	void aPlusIsTappableOnEveryScreen() {
-		for (final float[] screen : new float[][] { { 1600, 720, 400 }, { 2400, 1080, 420 },
-				{ 2960, 1848, 359 } }) {
+		for (final float[] screen : new float[][] { { 1600, 720, 400, 1.875f }, { 2400, 1080, 420, 2.625f },
+				{ 2960, 1848, 359, 2f } }) {
 			final ArenaHudLayout layout = new ArenaHudLayout();
-			layout.layout(screen[0], screen[1], screen[2]);
+			layout.layout(screen[0], screen[1], screen[2], screen[3]);
 			for (final float[] circle : layout.abilities) {
 				final float x = circle[0] + (circle[2] * ArenaLearnTap.PLUS_CENTER);
 				final float y = circle[1] + (circle[2] * ArenaLearnTap.PLUS_CENTER);

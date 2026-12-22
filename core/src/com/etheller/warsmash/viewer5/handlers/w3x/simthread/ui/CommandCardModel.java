@@ -10,6 +10,8 @@ public final class CommandCardModel {
 	public static final int COLUMNS = 4;
 	public static final int ROWS = 3;
 	public static final int SLOTS = COLUMNS * ROWS;
+	/** Room while a card is built: a building's lists can name more buttons than the card has places, the builder drops the rest. */
+	public static final int BUILD_CAPACITY = SLOTS * 4;
 
 	/** Bumped by the simulation whenever the card's layout changes, so the interface can skip rebuilding. */
 	public int layoutVersion;
@@ -17,7 +19,7 @@ public final class CommandCardModel {
 	public int unitHandle;
 	/** Number of used entries in {@link #buttons}. */
 	public int buttonCount;
-	public final CommandButtonModel[] buttons = new CommandButtonModel[SLOTS];
+	public final CommandButtonModel[] buttons = new CommandButtonModel[BUILD_CAPACITY];
 	/** Skill points of the card's unit when it is a hero, else 0. */
 	public int heroSkillPoints;
 	/** Handle of the card unit's hero ability, 0 when it has none; the buttons of that ability are the hero's own. */
@@ -27,7 +29,7 @@ public final class CommandCardModel {
 	public int heroSkillCount;
 
 	public CommandCardModel() {
-		for (int i = 0; i < SLOTS; i++) {
+		for (int i = 0; i < BUILD_CAPACITY; i++) {
 			buttons[i] = new CommandButtonModel();
 		}
 	}
@@ -45,7 +47,7 @@ public final class CommandCardModel {
 
 	/** Next free button, cleared; the simulation fills it. Null when the card is full. */
 	public CommandButtonModel nextButton() {
-		return buttonCount < SLOTS ? buttons[buttonCount++] : null;
+		return buttonCount < BUILD_CAPACITY ? buttons[buttonCount++] : null;
 	}
 
 	public void addHeroSkill(final int skillId) {

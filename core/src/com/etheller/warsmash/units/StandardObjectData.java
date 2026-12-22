@@ -101,6 +101,8 @@ public class StandardObjectData {
 		if (skin == null) {
 			return;
 		}
+		// a field the skin gives per graphics quality only (modelScale:sd) is the same field in the map's table
+		skin.applyQualitySuffixes(CLASSIC_QUALITIES, CLASSIC_FALLBACK_QUALITIES);
 		for (int i = 0; i < tables.length; i += 2) {
 			final String path = (String) tables[i];
 			if (!this.mapFiles.has(path)) {
@@ -426,6 +428,12 @@ public class StandardObjectData {
 				profile.readTXT(this.source.getResourceAsStream(path), true);
 			}
 
+			// Reforged keeps the art of buffs and effects (building fires) with that of abilities, in AbilitySkin.txt;
+			// its function files have the sections without the fields.
+			final InputStream abilitySkin = this.source.getResourceAsStream("Units\\AbilitySkin.txt");
+			if (abilitySkin != null) {
+				profile.readTXT(abilitySkin, true);
+			}
 			final InputStream buffSkin = this.source.getResourceAsStream("Units\\AbilityBuffSkin.txt");
 			if (buffSkin != null) {
 				profile.readTXT(buffSkin, true);
@@ -434,7 +442,7 @@ public class StandardObjectData {
 			abilityData.readSLK(this.source.getResourceAsStream("Units\\AbilityBuffData.slk"));
 			fillFromMapTextFiles(profile, abilityData.keySet(), ABILITY_TEXT_FILES);
 			applyQualities(profile);
-			keepMapCells(profile, new String[] { "Units\\AbilityBuffSkin.txt" },
+			keepMapCells(profile, new String[] { "Units\\AbilitySkin.txt", "Units\\AbilityBuffSkin.txt" },
 					concat(textFiles(ABILITY_TEXT_FILES), "Units\\AbilityBuffData.slk", abilityData));
 		}
 		catch (final IOException e) {
@@ -587,6 +595,17 @@ public class StandardObjectData {
 		public void compactFields() {
 			for (final DataTable table : this.tables) {
 				table.compactFields();
+			}
+		}
+
+		/**
+		 * Lets go of the table rows that are of no object here, once the data is final: the text files of abilities
+		 * and of buffs are the same ones, so each table also held every row of the other. An object reads only the
+		 * rows of its own id.
+		 */
+		public void dropRowsWithoutObject() {
+			for (final DataTable table : this.tables) {
+				table.retainRows(this.units.keySet());
 			}
 		}
 

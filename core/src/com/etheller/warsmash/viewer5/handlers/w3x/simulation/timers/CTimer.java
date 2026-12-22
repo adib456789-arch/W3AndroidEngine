@@ -131,6 +131,10 @@ public abstract class CTimer implements SavedAddedFields {
 		return false;
 	}
 
+	private boolean isCountedInParts(final float length) {
+		return waitsInParts() && (length >= SCRIPT_TIMER_PART);
+	}
+
 	/** A game-time timer started inside another one's callback that is due by the end of the step fires in it. */
 	public boolean canFireInCurrentTick() {
 		return isExactTiming();
@@ -228,7 +232,7 @@ public abstract class CTimer implements SavedAddedFields {
 	private double dueAfter(final double startTime, final float length) {
 		float remaining = Math.max(length, MIN_EXACT_LENGTH);
 		double time = startTime;
-		if (waitsInParts() && (remaining >= SCRIPT_TIMER_PART)) {
+		if (isCountedInParts(remaining)) {
 			final int parts = ((int) remaining) / (int) SCRIPT_TIMER_PART;
 			remaining = Math.max(remaining % SCRIPT_TIMER_PART, MIN_EXACT_LENGTH);
 			for (int i = 0; i < parts; i++) {
@@ -312,10 +316,17 @@ public abstract class CTimer implements SavedAddedFields {
 		this.repeats = false;
 	}
 
+	/**
+	 * Measured on 1.29: on a running timer, and on a periodic one in its own expiry, it does nothing; a one-shot timer
+	 * that has expired counts as paused with nothing left, so it fires at once.
+	 */
 	public void resume(final CSimulation simulation) {
-		if (!this.paused) {
-			start(simulation);
+		if (this.running || (this.repeats && !this.paused)) {
 			return;
+		}
+		if (!this.paused) {
+			this.pausedElapsed = getElapsed(simulation);
+			this.pausedRemaining = getRemaining(simulation);
 		}
 		// 1.29: a resumed periodic timer fires after what was left, once more after a full period, then stops and
 		// reads as paused again.
@@ -365,7 +376,6 @@ public abstract class CTimer implements SavedAddedFields {
 		// to change
 		// while firing (we might recycle this timer object)
 		final boolean repeats = this.repeats;
-		final int generation = this.generation;
 		final double firedAt = isExactTiming() ? this.dueTime : this.scheduleTime + this.segmentTime;
 		final double outerTime = simulation.getTimerFiringExactTime();
 		if (isExactTiming()) {
@@ -375,19 +385,29 @@ public abstract class CTimer implements SavedAddedFields {
 			simulation.setTimerFiringExactTime(
 					Math.min(Math.max(firedAt, stepEnd - WarsmashConstants.SIMULATION_STEP_TIME), stepEnd));
 		}
+		// 1.29: a long periodic timer already counts its next period when its expiry is handled (paused there it keeps the
+		// whole period and waits it once resumed), a shorter one only starts it afterwards. A resumed timer reads what it
+		// was paused with again in its expiry, and a pause there keeps that.
+		final boolean countsNextPeriod = repeats && (this.resumedFiresLeft == 0) && isCountedInParts(this.timeoutTime);
+		if (countsNextPeriod) {
+			schedule(simulation, firedAt, this.timeoutTime);
+		}
+		else if (this.resumedFiresLeft > 0) {
+			this.paused = true;
+		}
+		final int generation = this.generation;
 		try {
 			onFire(simulation);
 		}
 		finally {
 			simulation.setTimerFiringExactTime(outerTime);
 		}
-		if (generation != this.generation) {
+		if (countsNextPeriod || (generation != this.generation)) {
 			return;
 		}
 		if (this.resumedFiresLeft > 0) {
 			this.resumedFiresLeft--;
 			if (this.resumedFiresLeft == 0) {
-				this.paused = true;
 				return;
 			}
 		}

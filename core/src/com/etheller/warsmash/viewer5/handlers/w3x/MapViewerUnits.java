@@ -287,7 +287,7 @@ final class MapViewerUnits {
 	private static void clearRenderPeers(final War3MapViewer viewer) {
 		final CSimulation game = viewer.simulation;
 		final SimulationRenderController controller = game.getSimulationRenderController();
-		for (final CUnit unit : new ArrayList<>(game.getUnits())) {
+		for (final CUnit unit : game.getUnitsIncludingNew()) {
 			controller.removeUnit(unit);
 		}
 		for (final RenderFogGhost ghost : viewer.fogGhosts) {
@@ -327,7 +327,8 @@ final class MapViewerUnits {
 				}
 			}
 		}
-		for (final CUnit unit : viewer.simulation.getUnits()) {
+		// A unit made late in the step the game was saved after joins the unit list only in the next one.
+		for (final CUnit unit : viewer.simulation.getUnitsIncludingNew()) {
 			createRenderUnitForSavedGame(viewer, unit);
 		}
 		for (final CItem item : viewer.simulation.getItems()) {
@@ -374,6 +375,7 @@ final class MapViewerUnits {
 				War3MapRenderController.animationSpeed(unit.getAnimationRunSpeedOverride(),
 						renderUnitType.getAnimationRunSpeed()),
 				(unit.getScalingOverride() != null) ? unit.getScalingOverride() : renderUnitType.getScalingValue());
+		renderUnit.showFireAtOnce();
 		viewer.unitToRenderPeer.put(unit, renderUnit);
 		viewer.widgets.add(renderUnit);
 		viewer.units.add(renderUnit);

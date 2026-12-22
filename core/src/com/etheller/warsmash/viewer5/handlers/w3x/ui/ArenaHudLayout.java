@@ -3,7 +3,9 @@ package com.etheller.warsmash.viewer5.handlers.w3x.ui;
 /**
  * Where everything of the Hero Arena console stands, in screen pixels with y up from the bottom of the game's
  * viewport. Sizes are density-independent pixels of one of two forms: a tablet shows 924 of them across its height, a
- * phone 411, so a button is as large under the thumb on every screen of the form. The round buttons on the right are
+ * phone 411, so a button is as large under the thumb on every screen of the form. A screen too narrow for the console
+ * at that size shows more of them, as many as the console takes across, and a small tablet fewer, so that an item
+ * slot is never narrower than a finger. The round buttons on the right are
  * one block the player can move and resize; {@link #placeBlock} puts them where the player's layout has the block.
  */
 final class ArenaHudLayout {
@@ -29,6 +31,18 @@ final class ArenaHudLayout {
 	/** Wider than this a screen is a phone's: tablets are about 16:10, phones 20:9 and wider. */
 	private static final float PHONE_ASPECT = 1.9f;
 	private static final float TABLET_MIN_HEIGHT_INCHES = 4f;
+	private static final float DENSITY_PPI = 160f;
+	/**
+	 * How far the boxes round the Attribute Bonus button and the first spell may reach into each other, in
+	 * density-independent pixels: the button stands lower, so the circles only touch.
+	 */
+	private static final float ATTRIBUTE_UNDER_SPELL = 8.5f;
+	/** The same where the bars have to leave the middle of the screen anyway: the two stand clear of each other. */
+	private static final float ATTRIBUTE_CLEAR_OF_SPELL = 2.5f;
+	/** The least a tablet's item slot measures on the glass: 48 density-independent pixels, as wide as a finger. */
+	private static final float FINGER_INCHES = 48f / DENSITY_PPI;
+	/** The furthest a building's grid goes right of its usual place: short of the buttons at the screen's edge. */
+	private static final float GRID_OUT = 10;
 
 	/**
 	 * What the system property warsmash.arena.barsFrame forces for the frame of the bars ("race" or "gold"), null for
@@ -59,6 +73,8 @@ final class ArenaHudLayout {
 	float frameRing;
 	final float[][] inventory = new float[INVENTORY_SLOTS][4];
 	final float[][] grid = new float[GRID_COLUMNS * GRID_ROWS][4];
+	/** How far a building's grid lacks room between the bars and its usual right edge, in pixels. */
+	private float gridLacks;
 	final float[][] row = new float[ROW_SLOTS][4];
 	/** Buff icons: the size, the gap, the bottom and the middle x of the row. */
 	float buffSize;
@@ -87,38 +103,68 @@ final class ArenaHudLayout {
 	private final float[][] usualMinions = new float[MINION_SLOTS][3];
 	private final float[][] usualMinionsFar = new float[MINION_SLOTS][3];
 
-	/** Whether a screen of this many pixels and this density is laid out as a tablet (else as a phone). */
-	static boolean isTablet(final float widthPx, final float heightPx, final float ppi) {
-		final boolean tall = (heightPx / Math.max(1f, ppi)) >= TABLET_MIN_HEIGHT_INCHES;
-		return tall && ((widthPx / Math.max(1f, heightPx)) < PHONE_ASPECT);
+	/**
+	 * Whether a screen of this many pixels is laid out as a tablet (else as a phone). Some phones tell a pixel density
+	 * far below their real one, so a screen of a phone's shape is a tablet's only when the system's own scale agrees that
+	 * it is that tall, as on a wide monitor.
+	 *
+	 * @param ppi the pixels per inch the screen tells
+	 * @param density the system's pixels per density-independent pixel
+	 */
+	static boolean isTablet(final float widthPx, final float heightPx, final float ppi, final float density) {
+		final boolean phoneShape = (widthPx / Math.max(1f, heightPx)) >= PHONE_ASPECT;
+		final float finest = phoneShape ? Math.max(ppi, density * DENSITY_PPI) : ppi;
+		return (heightPx / Math.max(1f, finest)) >= TABLET_MIN_HEIGHT_INCHES;
 	}
 
 	/** Lays out everything but the player's moves of the block, which stands where it usually does. */
-	void layout(final float widthPx, final float heightPx, final float ppi) {
-		layout(widthPx, heightPx, ppi, 1f);
+	void layout(final float widthPx, final float heightPx, final float ppi, final float density) {
+		layout(widthPx, heightPx, ppi, density, 1f);
 	}
 
 	/**
 	 * @param skillGap how far the four spell buttons spread along their arc against the usual: they keep their distance
 	 *            from Attack and the middle of the arc, only the angle between neighbours grows
 	 */
-	void layout(final float widthPx, final float heightPx, final float ppi, final float skillGap) {
+	void layout(final float widthPx, final float heightPx, final float ppi, final float density,
+			final float skillGap) {
 		this.width = widthPx;
 		this.height = heightPx;
-		this.tablet = isTablet(widthPx, heightPx, ppi);
+		this.tablet = isTablet(widthPx, heightPx, ppi, density);
 		final boolean t = this.tablet;
-		this.dp = heightPx / (t ? TABLET_HEIGHT_DP : PHONE_HEIGHT_DP);
-		// The same share of the screen's height as the usual console's minimap, on phones as on tablets.
-		final float minimapSize = d(t ? 200 : 89);
+		// Laid out once in density-independent pixels to know how many of them the console takes across.
+		this.dp = 1;
+		this.frameRing = frameRing(t);
+		final float usualDp = heightPx / (t ? TABLET_HEIGHT_DP : PHONE_HEIGHT_DP);
+		final float wantedDp = t ? Math.max(usualDp, (FINGER_INCHES * ppi) / slot(true)) : usualDp;
+		final float takes = leastLeft(t) + rowWidth(t) + barsReach() + d(3) + blockReach(t);
+		this.dp = Math.min(wantedDp, widthPx / takes);
+		// The minimap is no finger's target: it keeps its share of the screen where the rest is larger than usual.
+		final float minimapSize = minimapSize(t) * Math.min(1f, usualDp / this.dp);
 		// Its race frame stands round it, as round the portrait, and comes as low as the portrait's.
-		this.frameRing = d(t ? 16 : 11);
+		this.frameRing = frameRing(t);
 		final float edge = (this.frameRing * this.frameBottomShare) + d(2);
 		set(this.minimap, this.frameRing + d(2), edge, minimapSize, minimapSize);
 
-		final float slot = d(t ? 56 : 48);
+		final float slot = d(slot(t));
 		final float slotGap = d(t ? 6 : 4);
-		final float rowWidth = (INVENTORY_SLOTS * slot) + ((INVENTORY_SLOTS - 1) * slotGap);
-		final float left = (widthPx - rowWidth) / 2;
+		final float rowWidth = rowWidth(t);
+		final float attributeRadius = d(t ? 26 : 24);
+		final float attributeGap = (this.raceBars ? this.frameRing : 0) + d(t ? 10 : 8);
+		final float minionRadius = d(t ? 26 : 24);
+		final float minionGap = d(6);
+		// The bars stand in the middle of the screen, or further left on one too narrow for the Attribute Bonus button
+		// and the column of minions between them and the spells; with no room there either, those two stand higher.
+		final float attributeTakes = attributeGap + (2 * attributeRadius);
+		final float minionsTake = minionGap + (2 * minionRadius) + d(4);
+		final float rowRoom = widthPx - blockReach(t) - rowWidth;
+		final float middleLeft = (widthPx - rowWidth) / 2;
+		final boolean roomInMiddle = middleLeft <= (rowRoom
+				- Math.max(attributeTakes - d(ATTRIBUTE_UNDER_SPELL), minionsTake));
+		final float roomyLeft = rowRoom - Math.max(attributeTakes - d(ATTRIBUTE_CLEAR_OF_SPELL), minionsTake);
+		final float leastLeft = leastLeft(t);
+		final boolean roomBesideBars = roomInMiddle || (roomyLeft >= leastLeft);
+		final float left = roomInMiddle ? middleLeft : Math.min(middleLeft, Math.max(leastLeft, roomyLeft));
 		// The race's frame round the portrait, and round the bars when they are framed alike, reaches this far out of
 		// what it frames; the console stands this far over the screen's edge.
 		final float bottom = (this.frameRing * this.frameBottomShare) + d(2);
@@ -155,21 +201,25 @@ final class ArenaHudLayout {
 		// and it keeps the width it had when it stopped at the health bar. Its frame and the bars' frame or plate
 		// stand clear of each other.
 		final float portraitHeight = inventoryTop - manaBottom;
-		final float portraitWidth = hpHeight + d(t ? 6 : 4) + slot;
-		final float portraitGap = this.frameRing + (this.raceBars ? this.frameRing + d(2) : this.barPad) + d(3);
-		set(this.portrait, left - portraitGap - portraitWidth, manaBottom, portraitWidth, portraitHeight);
+		final float portraitWidth = portraitWidth(t);
+		set(this.portrait, left - portraitGap() - portraitWidth, manaBottom, portraitWidth, portraitHeight);
 
-		final float attributeRadius = d(t ? 26 : 24);
-		this.attribute[0] = left + rowWidth + (this.raceBars ? this.frameRing : 0) + d(t ? 10 : 8) + attributeRadius;
-		this.attribute[1] = Math.max(manaBottom + attributeRadius, (this.mana[1] + this.hp[1] + hpHeight) / 2);
+		if (roomBesideBars) {
+			this.attribute[0] = left + rowWidth + attributeGap + attributeRadius;
+			this.attribute[1] = Math.max(manaBottom + attributeRadius, (this.mana[1] + this.hp[1] + hpHeight) / 2);
+		}
+		else {
+			this.attribute[0] = this.portrait[0] + (portraitWidth / 2);
+			this.attribute[1] = inventoryTop + this.frameRing + d(4) + attributeRadius;
+		}
 		this.attribute[2] = attributeRadius;
 
-		final float attackRadius = d(t ? 44 : 38);
-		final float spellRadius = d(t ? 34 : 28);
+		final float attackRadius = attackRadius(t);
+		final float spellRadius = spellRadius(t);
 		final float outerRadius = d(t ? 26 : 24);
-		final float arc = d(t ? 150 : 118);
+		final float arc = arc(t);
 		final float outerArc = d(t ? 232 : 182);
-		final float cx = widthPx - d(t ? 64 : 44) - attackRadius;
+		final float cx = (widthPx - blockReach(t)) + arc + spellRadius;
 		final float cy = d(t ? 40 : 24) + attackRadius;
 		set3(this.usualAttack, cx, cy, attackRadius);
 		// Deny stands below and left of Attack, off the arc of the spells: the first one, level with Attack's middle,
@@ -185,20 +235,22 @@ final class ArenaHudLayout {
 			set3(this.usualAbilities[i], cx + (float) (Math.cos(angle) * arc), cy + (float) (Math.sin(angle) * arc),
 					spellRadius);
 		}
+		final float outerTilt = outerTilt(cx, cy, outerArc, outerRadius, left + rowWidth + d(2), inventoryTop + d(2));
 		for (int i = 0; i < OUTER_SLOTS; i++) {
-			final double angle = Math.toRadians(OUTER_ANGLES[i]);
+			final double angle = Math.toRadians(OUTER_ANGLES[i] - ((outerTilt * (OUTER_SLOTS - 1 - i)) / (OUTER_SLOTS - 1)));
 			set3(this.usualAbilities[INNER_SLOTS + i], cx + (float) (Math.cos(angle) * outerArc),
 					cy + (float) (Math.sin(angle) * outerArc), outerRadius);
 		}
 		// The minion buttons stand in a column left of the inner arc, above the Attribute Bonus button, and left of the
 		// outer arc and above the buffs when that is shown.
-		final float minionRadius = d(t ? 26 : 24);
-		final float minionGap = d(6);
 		final float minionPitch = (2 * minionRadius) + minionGap;
 		final float nearX = cx - arc - spellRadius - minionGap - minionRadius;
-		final float nearY = Math.max(cy, this.attribute[1] + attributeRadius + minionGap + minionRadius);
+		final float overBuffs = this.buffBottom + this.buffSize + minionGap + minionRadius;
+		final float nearY = roomBesideBars
+				? Math.max(cy, this.attribute[1] + attributeRadius + minionGap + minionRadius)
+				: overBuffs;
 		final float farX = cx - outerArc - outerRadius - minionGap - minionRadius;
-		final float farY = Math.max(nearY, this.buffBottom + this.buffSize + minionGap + minionRadius);
+		final float farY = Math.max(nearY, overBuffs);
 		for (int i = 0; i < MINION_SLOTS; i++) {
 			set3(this.usualMinions[i], nearX, nearY + (i * minionPitch), minionRadius);
 			set3(this.usualMinionsFar[i], farX, farY + (i * minionPitch), minionRadius);
@@ -209,7 +261,85 @@ final class ArenaHudLayout {
 		final float blockRight = cx + attackRadius;
 		final float blockTop = cy + arc + spellRadius;
 		set(this.blockUsual, blockLeft, blockBottom, blockRight - blockLeft, blockTop - blockBottom);
+		final float gridWidth = (GRID_COLUMNS * d(gridCell(t))) + ((GRID_COLUMNS - 1) * d(4));
+		this.gridLacks = Math.max(0, (left + rowWidth + barsReach() + d(1)) - (blockRight - gridWidth));
 		placeBlock(this.blockUsual);
+	}
+
+	/** A square of a building's grid, in density-independent pixels. */
+	private static float gridCell(final boolean t) {
+		return t ? 56 : 48;
+	}
+
+	/** An item slot, in density-independent pixels. */
+	private static float slot(final boolean t) {
+		return t ? 56 : 48;
+	}
+
+	/**
+	 * How many degrees the lowest button of the outer arc goes up the arc to stand clear of the item slots, 0 where
+	 * they do not reach it; the others follow by their share and the highest one stays.
+	 */
+	private static float outerTilt(final float cx, final float cy, final float arc, final float radius,
+			final float itemsRight, final float itemsTop) {
+		final double lowest = Math.toRadians(OUTER_ANGLES[0]);
+		final double x = cx + (Math.cos(lowest) * arc);
+		final double y = cy + (Math.sin(lowest) * arc);
+		if (((x - radius) >= itemsRight) || ((y - radius) >= itemsTop)) {
+			return 0;
+		}
+		final double clear = 180 - Math.toDegrees(Math.asin(Math.min(1, ((itemsTop + radius) - cy) / arc)));
+		return (float) Math.max(0, OUTER_ANGLES[0] - clear);
+	}
+
+	private float rowWidth(final boolean t) {
+		return (INVENTORY_SLOTS * d(slot(t))) + ((INVENTORY_SLOTS - 1) * d(t ? 6 : 4));
+	}
+
+	/** As wide as the health bar, the gap over it and an item slot are high together. */
+	private float portraitWidth(final boolean t) {
+		return d(t ? 20 + 6 + 56 : 15 + 4 + 48);
+	}
+
+	/** How far the frame or the plate round the bars reaches out of them. */
+	private float barsReach() {
+		return this.raceBars ? this.frameRing + d(2) : d(2);
+	}
+
+	private float portraitGap() {
+		return this.frameRing + barsReach() + d(3);
+	}
+
+	private float attackRadius(final boolean t) {
+		return d(t ? 44 : 38);
+	}
+
+	private float spellRadius(final boolean t) {
+		return d(t ? 34 : 28);
+	}
+
+	private float arc(final boolean t) {
+		return d(t ? 150 : 118);
+	}
+
+	/** How far the block of round buttons reaches in from the right edge of the screen. */
+	private float blockReach(final boolean t) {
+		return d(t ? 64 : 44) + attackRadius(t) + arc(t) + spellRadius(t);
+	}
+
+	/** The furthest left the bars can stand with the portrait between them and the minimap. */
+	private float leastLeft(final boolean t) {
+		final float minimapRight = this.frameRing + d(2) + minimapSize(t) + this.frameRing;
+		return minimapRight + d(3) + this.frameRing + portraitWidth(t) + portraitGap();
+	}
+
+	/** The same share of the screen's height as the usual console's minimap, on phones as on tablets. */
+	private float minimapSize(final boolean t) {
+		return d(t ? 200 : 89);
+	}
+
+	private float frameRing(final boolean t) {
+		return d(t ? 16 : 11);
 	}
 
 	/**
@@ -248,9 +378,15 @@ final class ArenaHudLayout {
 		this.blockScale = scale;
 		move(this.usualAttack, this.attack, placed, scale);
 		move(this.usualDeny, this.deny, placed, scale);
-		final float cell = d(this.tablet ? 56 : 48) * scale;
-		final float gap = d(4) * scale;
-		final float gridLeft = (placed[0] + placed[2]) - (GRID_COLUMNS * cell) - ((GRID_COLUMNS - 1) * gap);
+		final float cell = d(gridCell(this.tablet)) * scale;
+		// Beside the bars of a narrow screen the grid goes a little out to the right and closer together; a block the
+		// player has moved is where it was put.
+		final boolean usual = (Math.abs(placed[0] - this.blockUsual[0]) < 1)
+				&& (Math.abs(placed[2] - this.blockUsual[2]) < 1);
+		final float lacks = usual ? this.gridLacks : 0;
+		final float out = Math.min(lacks, d(GRID_OUT));
+		final float gap = (d(4) * scale) - ((lacks - out) / (GRID_COLUMNS - 1));
+		final float gridLeft = (placed[0] + placed[2] + out) - (GRID_COLUMNS * cell) - ((GRID_COLUMNS - 1) * gap);
 		for (int r = 0; r < GRID_ROWS; r++) {
 			for (int c = 0; c < GRID_COLUMNS; c++) {
 				set(this.grid[(r * GRID_COLUMNS) + c], gridLeft + (c * (cell + gap)),

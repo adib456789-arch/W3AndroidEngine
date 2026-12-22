@@ -1,5 +1,6 @@
 package com.etheller.warsmash.parsers.jass;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -317,11 +318,8 @@ public class Jass2 {
 			final List<Runnable> parses = new ArrayList<>();
 			final boolean[] failed = new boolean[1];
 			try {
-				final String text = preparseAIScriptsPlan(this.scripts, mapScriptPath, parses, this.jassProgramVisitor,
-						this.dataSource, this.uiViewport, this.uiScene, this.war3MapViewer, this.meleeUI);
-				if (text == null) {
-					return;
-				}
+				preparseAIScriptsPlan(this.scripts, mapScriptPath, parses, this.jassProgramVisitor, this.dataSource,
+						this.uiViewport, this.uiScene, this.war3MapViewer, this.meleeUI);
 			}
 			catch (final Exception e) {
 				Log.info("AI script preparse skipped: " + e);
@@ -1490,26 +1488,32 @@ public class Jass2 {
 	 * first game ticks, one entry for each so they can be told apart by a loading screen.
 	 *
 	 * @param parses receives the parses in the order they are to run
-	 * @return null when the script needs none
 	 */
-	private static String preparseAIScriptsPlan(final DataSource scripts, final String mapScriptPath,
+	private static void preparseAIScriptsPlan(final DataSource scripts, final String mapScriptPath,
 			final List<Runnable> parses, final JassProgram jassProgram, final DataSource dataSource,
 			final Viewport uiViewport, final Scene uiScene, final War3MapViewer war3MapViewer,
 			final WarsmashUI meleeUI) throws IOException {
-		final StringBuilder builder = new StringBuilder();
-		try (InputStreamReader reader = new InputStreamReader(scripts.getResourceAsStream(mapScriptPath),
-				StandardCharsets.UTF_8)) {
-			final char[] buffer = new char[8192];
-			int read;
-			while ((read = reader.read(buffer)) >= 0) {
-				builder.append(buffer, 0, read);
+		boolean startsAI = false;
+		final List<String> filenames = new ArrayList<>();
+		// By line, as none of this goes over one: the text of a large map's script takes many megabytes.
+		try (BufferedReader reader = new BufferedReader(
+				new InputStreamReader(scripts.getResourceAsStream(mapScriptPath), StandardCharsets.UTF_8))) {
+			final Matcher matcher = AI_SCRIPT_LITERAL.matcher("");
+			String line;
+			while ((line = reader.readLine()) != null) {
+				startsAI = startsAI || line.contains("StartCampaignAI") || line.contains("StartMeleeAI")
+						|| line.contains("MeleeStartingAI");
+				if (line.indexOf('"') != -1) {
+					matcher.reset(line);
+					while (matcher.find()) {
+						filenames.add(matcher.group(1));
+					}
+				}
 			}
 		}
-		final String text = builder.toString();
 		final String aiCommon = aiCommonScript(scripts);
-		if (!(text.contains("StartCampaignAI") || text.contains("StartMeleeAI") || text.contains("MeleeStartingAI"))
-				|| !scripts.has(aiCommon)) {
-			return null;
+		if (!startsAI || !scripts.has(aiCommon)) {
+			return;
 		}
 		parses.add(() -> parseAIFileUnchecked(scripts, aiCommon, jassProgram));
 		// The first computer player pays for the class loading of its natives; a throwaway one makes that
@@ -1520,15 +1524,12 @@ public class Jass2 {
 			new JassAIEnvironment(warm, dataSource, uiViewport, uiScene, war3MapViewer.simulation, 0, meleeUI);
 			AINatives.registerSharedCommonAIFunctions(warm, war3MapViewer, meleeUI, war3MapViewer.simulation);
 		});
-		final Matcher matcher = AI_SCRIPT_LITERAL.matcher(text);
-		while (matcher.find()) {
-			final String filename = matcher.group(1);
+		for (final String filename : filenames) {
 			final String scriptPath = scripts.has(filename) ? filename : "Scripts\\" + filename;
 			if (scripts.has(scriptPath)) {
 				parses.add(() -> parseAIFileUnchecked(scripts, scriptPath, jassProgram));
 			}
 		}
-		return text;
 	}
 
 	private static void parseAIFileUnchecked(final DataSource scripts, final String aiFile,

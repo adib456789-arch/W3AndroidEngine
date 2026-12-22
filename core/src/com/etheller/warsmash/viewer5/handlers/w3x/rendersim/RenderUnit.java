@@ -95,6 +95,7 @@ public class RenderUnit implements RenderWidget {
 	public long lastUnitResponseEndTimeMillis;
 	private boolean corpse;
 	private boolean boneCorpse;
+	private boolean lastingCorpse;
 	private boolean building;
 	private boolean frameAboveWater;
 	private RenderUnitType typeData;
@@ -108,6 +109,7 @@ public class RenderUnit implements RenderWidget {
 	private boolean swappedWhileHidden;
 	private boolean shownToLocalPlayer;
 	private RenderFogGhost fogGhost;
+	private UnitFire fire;
 	private int shownTeamColor;
 	private float selectionHeight;
 	private RenderUnit preferredSelectionReplacement;
@@ -223,11 +225,56 @@ public class RenderUnit implements RenderWidget {
 		}
 
 		this.instance = instance;
+		updateFireOfType(map);
 		if (typeData != null) {
 			updateColor(map);
 		}
 		this.soundset = typeData.getSoundset();
 		this.building = building;
+	}
+
+	private void updateFireOfType(final War3MapViewer map) {
+		final War3ID[] arts = this.typeData.getFireArts();
+		if ((this.fire != null) && (this.fire.getArts() == arts)) {
+			this.fire.modelReplaced(map, this.simulationUnit);
+			return;
+		}
+		if (this.fire != null) {
+			this.fire.putOut();
+		}
+		this.fire = arts == null ? null : new UnitFire(arts);
+	}
+
+	/** A unit of a loaded game burns from the first picture on. */
+	public void showFireAtOnce() {
+		if (this.fire != null) {
+			this.fire.checkNow();
+		}
+	}
+
+	private void updateFire(final War3MapViewer map, final PresentationClock clock, final UnitFrameState frameState,
+			final int frameRow) {
+		if (this.dead) {
+			this.fire.putOut();
+			return;
+		}
+		final double time;
+		final float lifeFraction;
+		final float maximumLife;
+		final boolean rising;
+		if (clock != null) {
+			time = clock.presentationMillis() / 1000.0;
+			lifeFraction = frameState.hpFraction[frameRow];
+			maximumLife = lifeFraction > 0 ? frameState.life[frameRow] / lifeFraction : 0;
+			rising = (frameState.flags[frameRow] & UnitFrameState.RISING) != 0;
+		}
+		else {
+			time = map.simulation.getGameTurnTick() * (double) WarsmashConstants.SIMULATION_STEP_TIME;
+			maximumLife = this.simulationUnit.getMaximumLife();
+			lifeFraction = maximumLife > 0 ? this.simulationUnit.getLife() / maximumLife : 0;
+			rising = this.simulationUnit.isConstructing();
+		}
+		this.fire.update(map, this.simulationUnit, time, lifeFraction, maximumLife, rising);
 	}
 
 	public void populateCommandCard(final CSimulation game, final GameUI gameUI,
@@ -319,6 +366,11 @@ public class RenderUnit implements RenderWidget {
 			else if (this.building && !simulationDead()) {
 				createBuildingDecalSplats(map);
 			}
+		}
+		if (removed && (this.fire != null)) {
+			// taken off the map, as into a transport: no fire is heard where it was
+			this.fire.putOut();
+			this.fire.checkNow();
 		}
 		if (removed || !isShownToLocalPlayer(map, fromFrame, frameFlags)) {
 			if (this.shownToLocalPlayer) {
@@ -543,15 +595,22 @@ public class RenderUnit implements RenderWidget {
 				this.unitAnimationListenerImpl.playAnimationWithDuration(true, PrimaryTag.DECAY, SequenceUtils.BONE,
 						endingDecayTime, true);
 			}
-		} else if (corpse && !this.corpse) {
-			this.unitAnimationListenerImpl.playAnimationWithDuration(true, PrimaryTag.DECAY, SequenceUtils.FLESH,
-					fromFrame ? frameState.decayTime[frameRow]
-							: map.simulation.getGameplayConstants().getDecayTime(),
-					true);
+		} else if (corpse && !boneCorpse) {
+			final float fleshDecayTime = fromFrame ? frameState.decayTime[frameRow]
+					: this.simulationUnit.getFleshDecayTime(map.simulation);
+			final boolean lasting = Float.isInfinite(fleshDecayTime);
+			if (!this.corpse || (this.lastingCorpse && !lasting)) {
+				this.unitAnimationListenerImpl.playAnimationWithDuration(true, PrimaryTag.DECAY, SequenceUtils.FLESH,
+						fleshDecayTime, true);
+			}
+			this.lastingCorpse = lasting;
 		}
 		this.dead = dead;
 		this.corpse = corpse;
 		this.boneCorpse = boneCorpse;
+		if (this.fire != null) {
+			updateFire(map, clock, frameState, frameRow);
+		}
 		this.location[2] = (fromFrame ? this.pose.z : this.simulationUnit.getFlyHeight()) + groundHeight;
 		final float selectionCircleHeight = this.selectionHeight + groundHeight;
 		this.instance.moveTo(this.location);
@@ -928,6 +987,9 @@ public class RenderUnit implements RenderWidget {
 	}
 
 	public void onRemove(final War3MapViewer map) {
+		if (this.fire != null) {
+			this.fire.putOut();
+		}
 		if (this.fogGhost != null) {
 			this.fogGhost.takeBuildingDecals(this.buildingShadowInstance, this.uberSplat);
 			this.buildingShadowInstance = null;

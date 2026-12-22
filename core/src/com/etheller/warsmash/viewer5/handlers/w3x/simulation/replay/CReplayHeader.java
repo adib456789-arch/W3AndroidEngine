@@ -318,7 +318,7 @@ public final class CReplayHeader {
 		final String engineVersion = in.readUTF();
 		final String buildCommit = in.readUTF();
 		final boolean officialBuild = in.readBoolean();
-		final String mapPath = in.readUTF();
+		final String mapPath = MapFiles.dataName(in.readUTF());
 		final int mapChecksum = in.readInt();
 		final long mapSize = in.readLong();
 		final int dataChecksum = in.readInt();

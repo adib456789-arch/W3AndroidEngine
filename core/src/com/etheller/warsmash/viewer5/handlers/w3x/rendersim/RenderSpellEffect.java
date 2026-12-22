@@ -117,6 +117,14 @@ public class RenderSpellEffect extends AllocatedHandle implements RenderEffect, 
 		if (this.waiting) {
 			return false;
 		}
+		if ((this.modelInstance.scene == null) && this.killWhenDone && (this.ending || !this.heldUntilDestroyed)) {
+			// It left the scene with the unit it was on: its clock stands, so its animations would never end.
+			this.lastLocalZ = this.modelInstance.localLocation.z;
+			this.modelInstance.setParent(null);
+			this.modelInstance = null;
+			this.sequences = Collections.emptyList();
+			return true;
+		}
 		if (this.modelInstance.sequenceEnded && !this.scriptQueuedSequences.isEmpty()
 				&& (this.animationQueueIndex >= this.animationQueue.length)) {
 			playScriptSequence(this.scriptQueuedSequences.remove(0));

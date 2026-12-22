@@ -3,6 +3,7 @@ package com.etheller.warsmash.viewer5.handlers.w3x.ui;
 import java.io.IOException;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -352,6 +353,7 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 	private final HeroArenaRoster arenaRoster = new HeroArenaRoster();
 	private HeroArenaBar arenaBar;
 	private ThumbRingView ringView;
+	private final float[] stickBox = new float[3];
 	private ArenaSkin arenaSkin;
 	private HeroStick stick;
 	private List<StickUnit> stickUnits = Collections.emptyList();
@@ -613,6 +615,8 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 	final UnitFrameView unitView;
 	private final Thread renderThread = Thread.currentThread();
 	private final ConcurrentLinkedQueue<Runnable> simulationCalls = new ConcurrentLinkedQueue<>();
+	/** Render thread: what waits for the frame of its step (see {@link #whenStepIsShown}). */
+	private final ArrayDeque<Runnable> shownStepCalls = new ArrayDeque<>();
 	// Kinds of change of the selected unit, each sent at most once per step (see unitStateChanged).
 	static final int UNIT_LIFE = 0;
 	static final int UNIT_MANA = 1;
@@ -1028,7 +1032,13 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 	 */
 	void unitStateChanged(final OncePerStep sent, final int kind, final Runnable action) {
 		if (!isSimulationThreadCall()) {
-			action.run();
+			if (kind == UNIT_HIDDEN) {
+				// A hold hides the unit first and pauses it after, and both tell whether it stays selected.
+				this.simulationCalls.add(action);
+			}
+			else {
+				action.run();
+			}
 			return;
 		}
 		final LocalUiLink link = this.war3MapViewer.localUiLink();
@@ -1036,8 +1046,31 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 			afterSimulation(action);
 			return;
 		}
-		if (sent.first(kind, this.war3MapViewer.simulation.getGameTurnTick())) {
-			link.send(RenderEvent.FRAME_COMMAND, action);
+		final int step = this.war3MapViewer.simulation.getGameTurnTick();
+		if (sent.first(kind, step)) {
+			link.send(RenderEvent.FRAME_COMMAND,
+					kind == UNIT_HIDDEN ? () -> whenStepIsShown(step, action) : action);
+		}
+	}
+
+	/**
+	 * Render thread: runs the action once the frame shown is one of after the step. The commands of a frame are played
+	 * before it is shown when the simulation waits for the render thread; whether a unit is hidden is read from the
+	 * frame shown, and an older one would still have it standing there.
+	 */
+	void whenStepIsShown(final int step, final Runnable action) {
+		final SimFrame frame = this.unitView.presentedFrame();
+		if ((frame == null) || (frame.tick > step)) {
+			action.run();
+		}
+		else {
+			this.shownStepCalls.add(() -> whenStepIsShown(step, action));
+		}
+	}
+
+	void runShownStepCalls() {
+		for (int waiting = this.shownStepCalls.size(); waiting > 0; waiting--) {
+			this.shownStepCalls.poll().run();
 		}
 	}
 
@@ -1107,6 +1140,7 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 			// with the thread on, a step may be under way: its calls run when it ends, as the step's own
 			runSimulationCalls();
 		}
+		runShownStepCalls();
 		this.menus.pollResourceBar();
 		this.input.flushScriptSelection();
 		this.input.dropGoneWidgetSelection();
@@ -2591,6 +2625,38 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 					arenaSkin());
 		}
 		return this.ringView;
+	}
+
+	/**
+	 * The right edge of the Hero Arena stick in the interface's units, NaN unless the stick stands at the left end of
+	 * lines that begin at this left edge and stack up from this bottom.
+	 */
+	float arenaStickRight(final float left, final float bottom) {
+		final float perPixel = this.uiViewport.getWorldWidth() / Math.max(1, this.uiViewport.getScreenWidth());
+		final float perPixelY = this.uiViewport.getWorldHeight() / Math.max(1, this.uiViewport.getScreenHeight());
+		final float screenLeft = this.uiViewport.getCamera().position.x - (this.uiViewport.getWorldWidth() / 2);
+		final float screenBottom = this.uiViewport.getCamera().position.y - (this.uiViewport.getWorldHeight() / 2);
+		return screenLeft + (arenaStickRightPixels((left - screenLeft) / perPixel, (bottom - screenBottom) / perPixelY)
+				* perPixel);
+	}
+
+	/** The same in pixels of the game's viewport, from its left edge and up from its bottom. */
+	float arenaStickRightPixels(final float left, final float bottom) {
+		if (!arenaSchemeOn()) {
+			return Float.NaN;
+		}
+		ringView().layout(TouchInputRouter.hudScale());
+		this.ringView.box(this.stickBox);
+		final float middle = this.stickBox[0] - this.uiViewport.getScreenX();
+		final float top = this.uiViewport.getScreenHeight()
+				- (this.stickBox[1] - this.stickBox[2] - this.uiViewport.getScreenY());
+		final boolean atLeftEnd = (middle - this.stickBox[2]) < (left + (0.1f * this.uiViewport.getScreenWidth()));
+		return atLeftEnd && (top > bottom) ? middle + this.stickBox[2] : Float.NaN;
+	}
+
+	/** The left edge of the Hero Arena buttons on the right that reach above this height, NaN where none does. */
+	float arenaButtonsLeft(final float bottom) {
+		return this.arenaHudOn && (this.arenaHud != null) ? this.arenaHud.buttonsLeft(bottom) : Float.NaN;
 	}
 
 	ArenaSkin arenaSkin() {
@@ -4685,7 +4751,7 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 		}
 		final int[] select = GameReplays.selectAtMoment();
 		if (select != null) {
-			runSimulationDriven(() -> this.input.selectUnits(unitsOf(select)));
+			runSimulationDriven(() -> selectUnitsWithCircles(unitsOf(select)));
 		}
 		if (GameReplays.pauseAtMoment()) {
 			if (this.replayPanel == null) {
@@ -4761,6 +4827,15 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 			}
 		}
 		return units;
+	}
+
+	/**
+	 * A selection that comes from the game's state rather than a click or a command: the interface's selection and the
+	 * world's selection circles, as selecting by hand or from a script makes both.
+	 */
+	private void selectUnitsWithCircles(final List<RenderUnit> units) {
+		this.input.selectUnits(units);
+		this.war3MapViewer.doSelectUnit(new ArrayList<RenderWidget>(this.selectedUnits));
 	}
 
 	@Override
@@ -4861,7 +4936,7 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 			}
 		}
 		this.cinematics.enableUserControl(state.userControlEnabled);
-		runSimulationDriven(() -> this.input.selectUnits(unitsOf(state.selectedUnitHandleIds)));
+		runSimulationDriven(() -> selectUnitsWithCircles(unitsOf(state.selectedUnitHandleIds)));
 	}
 
 	private String savedReplayName() {
@@ -5063,6 +5138,11 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 		afterSimulation(() -> runSimulationDriven(() -> deselectRemovedUnit(whichUnit)));
 	}
 
+	@Override
+	public void hiddenByScript(final CUnit whichUnit) {
+		removedUnit(whichUnit);
+	}
+
 	// By the selected peers' units, not the peer of the removed one: when this runs a frame after the removal that peer
 	// may be gone already, and its handle may name a unit made since.
 	private void deselectRemovedUnit(final CUnit removed) {
@@ -5071,7 +5151,7 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 				if (selected.getSimulationUnit() == removed) {
 					final List<RenderUnit> newSelectedUnits = new ArrayList<>(this.selectedUnits);
 					newSelectedUnits.remove(selected);
-					this.input.selectUnits(newSelectedUnits);
+					selectUnitsWithCircles(newSelectedUnits);
 					return;
 				}
 			}

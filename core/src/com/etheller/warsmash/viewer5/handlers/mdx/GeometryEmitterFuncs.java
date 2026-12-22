@@ -19,6 +19,7 @@ import com.etheller.warsmash.viewer5.Texture;
 import com.etheller.warsmash.viewer5.TextureMapper;
 import com.etheller.warsmash.viewer5.gl.ANGLEInstancedArrays;
 import com.etheller.warsmash.viewer5.gl.ClientBuffer;
+import com.etheller.warsmash.viewer5.gl.StreamBuffer;
 import com.etheller.warsmash.viewer5.gl.DrawState;
 import com.etheller.warsmash.viewer5.gl.DataTexture;
 import com.etheller.warsmash.viewer5.handlers.EmitterObject;
@@ -533,7 +534,7 @@ public class GeometryEmitterFuncs {
 
 	/**
 	 * Draws the emitters of one model instance. Their instance data goes into the shared buffer one emitter after the
-	 * other and is uploaded once, instead of giving the buffer fresh storage for every emitter.
+	 * other and is uploaded once, into a buffer the GPU is no longer reading.
 	 */
 	public static int renderEmitters(final SkeletalNode[] nodes, final int[] emitterNodes, final ShaderProgram shader,
 			final EmitterLocations loc) {
@@ -588,7 +589,8 @@ public class GeometryEmitterFuncs {
 
 		final long uploadStart = PerfStats.microStart();
 		PerfStats.micro(PerfStats.Micro.EMITTER_STAGING, stagingStart);
-		buffer.bindAndReplace(total * BYTES_PER_OBJECT);
+		final StreamBuffer stream = viewer.emitterStream;
+		stream.write(buffer.byteView, total * BYTES_PER_OBJECT, viewer.frame);
 		final long drawStart = PerfStats.microStart();
 		PerfStats.micro(PerfStats.Micro.EMITTER_UPLOAD, uploadStart);
 		PerfStats.count(PerfStats.Count.EMITTER_PARTICLES, total);
@@ -618,7 +620,7 @@ public class GeometryEmitterFuncs {
 				}
 
 				// Binding the textures and layers above may have changed the bound array buffer.
-				buffer.bind();
+				stream.bind();
 
 				shader.setUniformf(loc.emitter, emitterType);
 

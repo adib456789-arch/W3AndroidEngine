@@ -6,6 +6,7 @@ import java.util.function.Supplier;
 import com.badlogic.gdx.math.Vector3;
 import com.etheller.warsmash.units.manager.MutableObjectData.WorldEditorDataType;
 import com.etheller.warsmash.util.ArgbImage;
+import com.etheller.warsmash.util.War3ID;
 import com.etheller.warsmash.viewer5.handlers.mdx.MdxModel;
 import com.etheller.warsmash.viewer5.handlers.w3x.AnimationTokens.SecondaryTag;
 import com.etheller.warsmash.viewer5.handlers.w3x.UnitSoundset;
@@ -40,6 +41,7 @@ public class RenderUnitType implements RenderWidgetType {
 	private final float selectHeight;
 	private final int orientationInterpolation;
 	private final float blendTime;
+	private War3ID[] fireArts;
 
 	public RenderUnitType(MdxModel model, Supplier<MdxModel> modelLoader, Supplier<MdxModel> portraitLoader, MdxModel specialArtModel,
 			ArgbImage buildingPathingPixelMap, final float maxPitch, final float maxRoll, final float sampleRadius,
@@ -76,6 +78,15 @@ public class RenderUnitType implements RenderWidgetType {
 		this.selectHeight = selectHeight;
 		this.orientationInterpolation = orientationInterpolation;
 		this.blendTime = blendTime;
+	}
+
+	/** The fire of a damaged unit of the type by size (see {@link UnitFire#artsOf}), null when it never burns. */
+	War3ID[] getFireArts() {
+		return this.fireArts;
+	}
+
+	void setFireArts(final War3ID[] fireArts) {
+		this.fireArts = fireArts;
 	}
 
 	/** The model of the type, read and built again when it was let go (see {@link #releaseModel}). */

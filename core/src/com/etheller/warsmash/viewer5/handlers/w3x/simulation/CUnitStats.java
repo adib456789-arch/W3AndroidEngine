@@ -9,6 +9,7 @@ import com.etheller.interpreter.ast.scope.trigger.Trigger;
 import com.etheller.interpreter.ast.scope.variableevent.CLimitOp;
 import com.etheller.warsmash.util.War3ID;
 import com.etheller.warsmash.util.WarsmashConstants;
+import com.etheller.warsmash.viewer5.handlers.w3x.environment.PathingGrid.PathingFlags;
 import com.etheller.warsmash.viewer5.handlers.w3x.rendersim.RenderUnit;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.CAbility;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.CAbilityAttack;
@@ -974,7 +975,7 @@ final class CUnitStats {
 		// itself as it is.
 		case LIFE:
 			if (self.isDead()) {
-				self.setDeadScriptLife(value);
+				self.setDeadScriptLife(game, value);
 				return;
 			}
 			self.applyLife(game, Math.min(value, self.getMaximumLife()));
@@ -1019,12 +1020,37 @@ final class CUnitStats {
 		return 0;
 	}
 
+	/** The life the unit regenerates a second where it is now, as its update gives it when it is not paused. */
+	static float lifeRegenPerSecond(final CUnit self, final CSimulation game) {
+		final boolean active;
+		switch (self.getUnitType().getLifeRegenType()) {
+		case ALWAYS:
+			active = true;
+			break;
+		case DAY:
+			active = game.isDay();
+			break;
+		case NIGHT:
+			active = game.isNight();
+			break;
+		case BLIGHT:
+			active = PathingFlags.isPathingFlag(game.getPathingGrid().getPathing(self.getX(), self.getY()),
+					PathingFlags.BLIGHTED);
+			break;
+		default:
+			active = false;
+		}
+		final float perTick = active ? self.stats.currentLifeRegenPerTick
+				: self.stats.currentLifeRegenPerTick - self.stats.baseLifeRegenPerTick;
+		return perTick / WarsmashConstants.SIMULATION_STEP_TIME;
+	}
+
 	static float getScriptUnitState(final CUnit self, final CSimulation game, final CUnitState whichUnitState) {
 		final float value = getUnitState(self, game, whichUnitState);
 		switch (whichUnitState) {
 		case LIFE:
-			if (self.isDead() && !Float.isNaN(self.deadScriptLife)) {
-				return self.deadScriptLife;
+			if (self.isDead()) {
+				return self.getScriptLife(game);
 			}
 			return value - regenNotYetDue(self, game, self.life, self.stats.lifeAfterRegen, self.stats.lifeRegenGiven);
 		case MANA:

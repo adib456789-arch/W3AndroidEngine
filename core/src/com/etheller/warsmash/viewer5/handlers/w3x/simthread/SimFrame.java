@@ -89,4 +89,17 @@ public final class SimFrame {
 		ui.clear();
 		fogChanged = false;
 	}
+
+	/** As {@link #reset}, and lets the arrays go: for a slot the writer is not expected to reach soon. */
+	void trim(final RenderEventPool pool) {
+		reset(pool);
+		units.trim();
+		projectiles.trim();
+		items.trim();
+		trees.trim();
+		if (fog.length > 0) {
+			fog = new byte[0];
+			fogLength = 0;
+		}
+	}
 }

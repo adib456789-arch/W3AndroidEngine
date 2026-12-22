@@ -489,12 +489,14 @@ final class OptionsPage extends LauncherViews {
 		final OptionRow detail = group(rows, R.string.options_group_detail,
 				(textureTip == null ? "" : textureTip + "\n") + getString(R.string.options_cell_textures) + ", "
 						+ getString(R.string.options_shadow_quality) + ": " + next + "\n"
-						+ getString(R.string.options_shadow_quality_tip));
+						+ getString(R.string.options_shadow_quality_tip) + "\n" + getString(R.string.options_fire_quality)
+						+ ": " + getString(R.string.options_fire_quality_tip));
 		detail.line(getString(R.string.options_cell_textures), sizeNames.toArray(new String[0]),
 				Math.max(0, sizeChoices.indexOf(sizeIndex)),
 				choice -> engine.setGraphics(GraphicsSettings.KEY_TEXTURE_SIZE,
 						Integer.toString(GraphicsSettings.TEXTURE_SIZES[sizeChoices.get(choice)])));
 		engineCell(detail, LauncherOptions.PARTICLES, engine, TAB_GRAPHICS);
+		engineCell(detail, LauncherOptions.FIRE_QUALITY, engine, TAB_GRAPHICS);
 		engineCell(detail, LauncherOptions.SHADOW_QUALITY, engine, TAB_GRAPHICS);
 		detail.done();
 	}

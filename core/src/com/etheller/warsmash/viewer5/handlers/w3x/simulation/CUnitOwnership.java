@@ -86,8 +86,9 @@ final class CUnitOwnership {
 		simulation.getUnitData().applyPlayerUpgradesToUnit(simulation, newPlayerIndex, self.unitType, self);
 		newPlayer.setUnitFoodUsed(self, foodUsed);
 		newPlayer.setUnitFoodMade(self, foodMade);
-		if (alive) {
-			// 1.29 (unit-change-owner): the unit is idle at once, GetUnitCurrentOrder reads 0 and not stop.
+		if (alive && !self.isChannelOrdersLocked()) {
+			// 1.29 (unit-change-owner): the unit is idle at once, GetUnitCurrentOrder reads 0 and not stop. A channel that
+			// disables the caster's other orders goes on under the new owner, as it does through a stop.
 			self.orderIdleByEngine(simulation);
 		}
 		CUnitEvents.fireChangeOwnerEvents(self, simulation, previousPlayer, newPlayer);

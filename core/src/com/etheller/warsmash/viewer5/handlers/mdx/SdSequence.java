@@ -33,6 +33,9 @@ public final class SdSequence<TYPE> {
 	// when first needed (the sequences of a model that are never played do not get one). The scene update's worker
 	// threads may make them at the same time; they all make the same ones.
 	private volatile AtomicReferenceArray<float[]> slerpSetups;
+	// The keys of each sequence on the heap, from the first time it is played: only its own run is copied, the runs of
+	// the sequences a model never plays (most of a unit's) stay outside the heap.
+	private volatile Played[] played;
 	// Keys taken out of the flat arrays for the interpolation are put in the calling thread's own heaps.
 	private static final float[][] NO_TANS = new float[0][];
 
@@ -292,7 +295,6 @@ public final class SdSequence<TYPE> {
 		private Object[] objectInTans;
 		private Object[] objectOutTans;
 		private SharedKeys noTans;
-		private volatile Played played;
 
 		private SharedKeys(final KeyStore store, final int count, final int frames, final int values,
 				final int inTans, final int outTans, final int stride) {
@@ -314,16 +316,6 @@ public final class SdSequence<TYPE> {
 			}
 			return this.noTans;
 		}
-
-		/** The keys on the heap, from the first time the timeline is played. */
-		private Played played() {
-			Played played = this.played;
-			if (played == null) {
-				played = new Played(this);
-				this.played = played;
-			}
-			return played;
-		}
 	}
 
 	private static final class Played {
@@ -332,13 +324,15 @@ public final class SdSequence<TYPE> {
 		private final float[] inTans;
 		private final float[] outTans;
 
-		private Played(final SharedKeys keys) {
+		/** The keys first to first + length - 1 of the timeline, at 0 to length - 1. */
+		private Played(final SharedKeys keys, final int first, final int length) {
 			final KeyStore store = keys.store;
-			final int floats = keys.count * keys.stride;
-			this.frames = store.heapInts(keys.frames, keys.count);
-			this.values = keys.values < 0 ? null : store.heapFloats(keys.values, floats);
-			this.inTans = keys.inTans < 0 ? null : store.heapFloats(keys.inTans, floats);
-			this.outTans = keys.outTans < 0 ? null : store.heapFloats(keys.outTans, floats);
+			final int floats = length * keys.stride;
+			final int floatsBefore = (first * keys.stride) << 2;
+			this.frames = store.heapInts(keys.frames + (first << 2), length);
+			this.values = keys.values < 0 ? null : store.heapFloats(keys.values + floatsBefore, floats);
+			this.inTans = keys.inTans < 0 ? null : store.heapFloats(keys.inTans + floatsBefore, floats);
+			this.outTans = keys.outTans < 0 ? null : store.heapFloats(keys.outTans + floatsBefore, floats);
 		}
 	}
 
@@ -419,17 +413,16 @@ public final class SdSequence<TYPE> {
 		}
 		final SharedKeys keys = this.keys == null ? this.sameKeys : this.keys[sequence];
 		final int length = run >>> 1;
-		final Played played = keys.played();
+		final Played played = played(keys, sequence, length);
 		final int[] frames = played.frames;
-		final int first = this.runs[sequence * 2];
 		final int start = this.starts[sequence];
 
 		if (((run & 1) != 0) || (frame < start)) {
 			if (keys.values < 0) {
 				sd.copy(out, (TYPE) keys.objectValues[0]);
 			}
-			else if (!copyPacked(sd, keys.stride, played.values, out, first)) {
-				sd.copy(out, (TYPE) unpack(played.values, first, SceneUpdateWorkers.heaps().keys[keys.stride][0]));
+			else if (!copyPacked(sd, keys.stride, played.values, out, 0)) {
+				sd.copy(out, (TYPE) unpack(played.values, 0, SceneUpdateWorkers.heaps().keys[keys.stride][0]));
 			}
 
 			return -1;
@@ -438,21 +431,21 @@ public final class SdSequence<TYPE> {
 			int startFrameIndex = -1;
 			int endFrameIndex = -1;
 			final int lengthLessOne = length - 1;
-			if ((frame < frames[first]) || (frame >= frames[first + lengthLessOne])) {
+			if ((frame < frames[0]) || (frame >= frames[lengthLessOne])) {
 				startFrameIndex = lengthLessOne;
 				endFrameIndex = 0;
 			}
 			else {
 				for (int i = 1; i < length; i++) {
-					if (frames[first + i] > frame) {
+					if (frames[i] > frame) {
 						startFrameIndex = i - 1;
 						endFrameIndex = i;
 						break;
 					}
 				}
 			}
-			long startFrame = frames[first + startFrameIndex];
-			final long endFrame = frames[first + endFrameIndex];
+			long startFrame = frames[startFrameIndex];
+			final long endFrame = frames[endFrameIndex];
 			long timeBetweenFrames = endFrame - startFrame;
 			if (timeBetweenFrames < 0) {
 				timeBetweenFrames += (this.ends[sequence] - start);
@@ -462,10 +455,10 @@ public final class SdSequence<TYPE> {
 			}
 			final float t = ((timeBetweenFrames) == 0 ? 0 : ((frame - startFrame) / (float) (timeBetweenFrames)));
 			if (keys.values >= 0) {
-				if (!interpolateRotation(sd, sequence, keys, played, out, startFrameIndex, first + startFrameIndex,
-						first + endFrameIndex, t)
-						&& !interpolateFlat(sd, keys, played, out, first + startFrameIndex, first + endFrameIndex, t)) {
-					interpolatePacked(sd, keys, played, out, first + startFrameIndex, first + endFrameIndex, t);
+				if (!interpolateRotation(sd, sequence, keys, played, out, startFrameIndex, startFrameIndex,
+						endFrameIndex, t)
+						&& !interpolateFlat(sd, keys, played, out, startFrameIndex, endFrameIndex, t)) {
+					interpolatePacked(sd, keys, played, out, startFrameIndex, endFrameIndex, t);
 				}
 			}
 			else {
@@ -622,6 +615,20 @@ public final class SdSequence<TYPE> {
 		return true;
 	}
 
+	private Played played(final SharedKeys keys, final int sequence, final int length) {
+		Played[] all = this.played;
+		if (all == null) {
+			all = new Played[this.starts.length];
+			this.played = all;
+		}
+		Played played = all[sequence];
+		if (played == null) {
+			played = new Played(keys, this.runs[sequence * 2], length);
+			all[sequence] = played;
+		}
+		return played;
+	}
+
 	/** The slerp setups of the pairs of keys of every segment, (key, next key) and (out tangent, next in tangent). */
 	private float[] slerpSetups(final int sequence, final int interpolationType, final Played keys) {
 		AtomicReferenceArray<float[]> all = this.slerpSetups;
@@ -632,11 +639,10 @@ public final class SdSequence<TYPE> {
 		float[] setups = all.get(sequence);
 		if (setups == null) {
 			final int count = this.runs[(sequence * 2) + 1] >>> 1;
-			final int first = this.runs[sequence * 2];
 			setups = new float[count * 2 * RenderMathUtils.SLERP_SETUP_SIZE];
 			for (int segment = 0; segment < count; segment++) {
-				final int start = first + segment;
-				final int end = segment == (count - 1) ? first : start + 1;
+				final int start = segment;
+				final int end = segment == (count - 1) ? 0 : start + 1;
 				final int offset = segment * 2 * RenderMathUtils.SLERP_SETUP_SIZE;
 				RenderMathUtils.slerpSetup(keys.values, start * 4, keys.values, end * 4, setups, offset);
 				if (interpolationType != 1) {

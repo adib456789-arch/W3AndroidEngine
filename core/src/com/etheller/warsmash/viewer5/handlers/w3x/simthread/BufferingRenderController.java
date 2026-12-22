@@ -776,6 +776,12 @@ public final class BufferingRenderController implements SimulationRenderControll
 	}
 
 	@Override
+	public void blightGroundChanged(final float[] cornerPositions) {
+		begin(RenderCallCodes.BLIGHT_GROUND).o0 = cornerPositions;
+		emit();
+	}
+
+	@Override
 	public void unitUpdatedType(final CUnit unit, final War3ID typeId, final boolean updatePortrait) {
 		final RenderEvent event = begin(RenderCallCodes.UNIT_UPDATED_TYPE);
 		event.a = handle(unit);

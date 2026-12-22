@@ -125,7 +125,11 @@ final class CUnitTypes {
 		for (final CAbility ability : startingAbilities) {
 			// An item's abilities stay through a change of form: the inventory still holds them, and the bonuses of the
 			// carried items go on counting.
-			if (!ability.isPermanent() && ((inventory == null) || !inventory.isHeldItemAbility(ability))
+			// A Reign of Chaos hero always has an inventory, so a form that does not list one (the demon Illidan) must not
+			// drop the carried items.
+			final boolean heroInventory = (ability == inventory) && self.unitType.isHero() && game.isMapReignOfChaos();
+			if (!heroInventory && !ability.isPermanent()
+					&& ((inventory == null) || !inventory.isHeldItemAbility(ability))
 					&& !sharedAbilities.contains(ability.getAlias())
 					&& (!ability.isHero() || !self.unitType.isHero())
 					&& !(ability.getAbilityCategory() == CAbilityCategory.BUFF)) {

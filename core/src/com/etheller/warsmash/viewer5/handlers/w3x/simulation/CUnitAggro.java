@@ -61,6 +61,9 @@ final class CUnitAggro {
 						self.aggro.guardReturn = CUnit.GUARD_RETURN_NONE;
 						self.performDefaultBehavior(game);
 					}
+					else {
+						CUnitAcquisition.lookForTargetOnWayBack(self, game);
+					}
 				}
 				return;
 			}
@@ -91,7 +94,7 @@ final class CUnitAggro {
 			return;
 		}
 		self.aggro.guardEngaged = false;
-		if (distanceFromGuardSpot(self) > CUnit.GUARD_LOST_STOP) {
+		if ((distanceFromGuardSpot(self) > CUnit.GUARD_LOST_STOP) && !CUnitAcquisition.takeTargetInReach(self, game)) {
 			walkToGuardSpot(self, game, CUnit.GUARD_RETURN_LOST, self.aggro.guardX, self.aggro.guardY);
 		}
 	}
@@ -120,6 +123,15 @@ final class CUnitAggro {
 		if (self.aggro.postSet) {
 			updateGuard(self, game);
 		}
+	}
+
+	/**
+	 * Whether a fight begun now is one the unit leaves its post for. An attack-move, too, is the behavior the unit falls
+	 * back to, but measured on 1.29 a unit that kills a target it took at that order goes on to the point from there.
+	 */
+	static boolean fightsFromItsPost(final CUnit self) {
+		return isReturningFromLostTarget(self) || (isIdleForAttack(self)
+				&& !(self.orders.currentBehavior instanceof CBehaviorAttackMove));
 	}
 
 	/** A fight a unit that stood idle took up by itself; it is left when the unit is ordered. */
@@ -210,7 +222,7 @@ final class CUnitAggro {
 	static final float HIT_CAST_CHANCE = 0.1f;
 
 	static void noteHit(final CUnit self, final CSimulation simulation, final CUnit source) {
-		if ((self.getHeroData() != null) && simulation.castsSpellsByItself(self.getPlayerIndex())
+		if ((self.getHeroData() != null) && simulation.castsCreepSpells(self.getPlayerIndex())
 				&& !simulation.isCampaignAiPlayer(self.getPlayerIndex())
 				&& CCreepCastAbility.hasHitCastSpell(self) && (simulation.getSeededRandom().nextFloat() < HIT_CAST_CHANCE)) {
 			self.aggro.hitCastSource = source;
@@ -285,6 +297,14 @@ final class CUnitAggro {
 		}
 		final CUnit attacker = source;
 		final boolean help = self.aggro.pendingAttackBackHelp;
+		// Measured on 1.29: a unit whose fight is just over goes on with the enemies beside it, whoever else hits it from
+		// afar meanwhile.
+		if (wasHit && !help && !critter && !self.isPaused()
+				&& !CUnitAcquisition.canAttackFromHere(self, simulation, source)
+				&& (isReturningFromLostTarget(self) || (isIdleForAttack(self) && CUnitAcquisition.isIdleLookDue(self, simulation)))
+				&& CUnitAcquisition.takeTargetInReach(self, simulation)) {
+			return;
+		}
 		if (help) {
 			source = nearestHelpTarget(self, simulation, source);
 		}
@@ -308,7 +328,9 @@ final class CUnitAggro {
 			self.fireAcquiredTargetEvents(simulation, source);
 		}
 		// Measured on 1.29: a critter called for help by another runs too, away from the caller's attacker.
-		if (!foundMatchingReturnFireAttack && (wasHit || critter) && !fromArea) {
+		// Measured on 1.29: one that is hit again while it runs keeps on to the point it runs to.
+		if (!foundMatchingReturnFireAttack && (wasHit || critter) && !fromArea
+				&& !(isAttackMoving(self) && self.aggro.fleeingOnAttackMove)) {
 			flee(self, simulation, attacker, critter ? CRITTER_FLEE_DISTANCE : FLEE_DISTANCE);
 		}
 	}
@@ -325,29 +347,37 @@ final class CUnitAggro {
 						attackBlockedByImmunity(self, simulation, source));
 				return;
 			}
-			// Measured on 1.29: the run is a real move order (order events fire, the current order is move) to a
-			// point 300 (a critter's 500) straight away from the source whatever the unit's speed; like any move it
-			// ends a little short of the point.
+			// Measured on 1.29: the run is a real order (order events fire) to a point 300 (a critter's 500) straight
+			// away from the source whatever the unit's speed; like any move it ends a little short of the point.
 			final double angleTo = source.angleTo(self);
 			final double cos = StrictMath.cos(angleTo);
 			final double sin = StrictMath.sin(angleTo);
 			final AbilityPointTarget fleePoint = new AbilityPointTarget((float) (self.getX() + (distance * cos)),
 					(float) (self.getY() + (distance * sin)));
-			// Measured on 1.29: a polymorphed unit of a human player, and one whose automatic attacks are off (Wind Walk),
-			// runs under an attack order, not a move order.
-			if ((self.isUnitType(CUnitTypeJass.POLYMORPHED) && !simulation.castsSpellsByItself(self.playerIndex))
-					|| !self.auto.autoAttack) {
+			// Measured on 1.29: one whose automatic attacks are off (Wind Walk) runs under an attack order without
+			// fighting on the way.
+			if (!self.auto.autoAttack) {
 				self.beginBehavior(simulation, self.moveBehavior.reset(OrderIds.attack, fleePoint), true);
 				self.aggro.fleeMoveResetCount = self.moveBehavior.getResetCount();
 				return;
 			}
-			if (!self.order(simulation, OrderIds.move, fleePoint)) {
-				self.beginBehavior(simulation, self.moveBehavior.reset(OrderIds.move, fleePoint), true);
+			// Measured on 1.29: a worker or a critter runs under move; any other unit of a human player, a polymorphed
+			// one too, under attack to that point, and it fights an enemy it can hurt on the way.
+			final int fleeOrderId = (self.isUnitType(CUnitTypeJass.PEON) || self.isCritter()) ? OrderIds.move
+					: OrderIds.attack;
+			if (!self.order(simulation, fleeOrderId, fleePoint)) {
+				self.beginBehavior(simulation, self.moveBehavior.reset(fleeOrderId, fleePoint), true);
 			} else if (self.orders.currentBehavior == self.moveBehavior) {
-				self.moveBehavior.reset(OrderIds.move, fleePoint);
+				self.moveBehavior.reset(fleeOrderId, fleePoint);
 			}
 			if (self.orders.currentBehavior == self.moveBehavior) {
 				self.aggro.fleeMoveResetCount = self.moveBehavior.getResetCount();
+			}
+			self.aggro.fleeingOnAttackMove = fleeOrderId == OrderIds.attack;
+			// the run begins as soon as one under move does
+			if ((self.orders.currentBehavior != null)
+					&& (self.orders.currentBehavior == self.getAttackMoveBehavior())) {
+				self.beginBehavior(simulation, self.orders.currentBehavior.update(simulation));
 			}
 		}
 	}
@@ -476,6 +506,7 @@ final class CUnitAggro {
 			queueAttackBack(self, simulation, caster, false, false);
 		}
 		callForHelp(self, simulation, caster);
+		simulation.getComputerCasting().onHit(self, simulation, caster, false, 0);
 	}
 
 	static boolean attackBack(final CUnit self, final CSimulation simulation, final CUnit source) {
@@ -486,10 +517,11 @@ final class CUnitAggro {
 		// 1.29: a unit on hold position answers only an attacker it reaches from where it stands.
 		final boolean disableMove = self.movement.moveDisabled || (self.orders.defaultBehavior == self.holdPositionBehavior);
 		final CBehaviorAttack attackBehaviorForAtk = self.getAttackBehavior();
+		// read before the reset, which takes the walk back for the walk to the target
+		final boolean fromIdle = fightsFromItsPost(self);
 		final CBehavior chase = attackBehaviorForAtk.reset(simulation, OrderIds.attack, attack, source, disableMove,
 				CBehaviorAttackListener.DO_NOTHING);
 		attackBehaviorForAtk.setThroughFog(true);
-		final boolean fromIdle = isIdleForAttack(self) || isReturningFromLostTarget(self);
 		self.beginBehavior(simulation, chase, true);
 		beginPostFight(self, fromIdle);
 		return true;

@@ -46,6 +46,8 @@ public class WarsmashConstants {
 	public static float MODEL_DETAIL_PARTICLE_FACTOR = 1.5f;
 	// Fixed at the High factor: loaded models keep the alpha computed from it, so a lower setting just thins effects.
 	public static final float MODEL_DETAIL_PARTICLE_FACTOR_INVERSE = 1f / 1.5f;
+	/** The most fire models a burning building shows, from the Fire Quality setting. */
+	public static int MODEL_DETAIL_FIRE_POINTS = Integer.MAX_VALUE;
 
 	// I know this default string is from somewhere, maybe a language file? Didn't
 	// find it yet so I used this

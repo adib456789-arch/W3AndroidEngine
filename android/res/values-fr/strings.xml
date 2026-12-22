@@ -294,6 +294,8 @@ Android n\'installera pas la version officielle par-dessus cette copie, car elle
     <string name="update_continue">Continuer</string>
     <string name="options_animated">Animated background</string>
     <string name="options_particles">Particle Quality</string>
+    <string name="options_fire_quality">Qualité du feu</string>
+    <string name="options_fire_quality_tip">Quantité de feu sur les bâtiments endommagés ; plus bas est plus rapide sur les appareils moins puissants.</string>
     <string name="options_low">Faible</string>
     <string name="options_medium">Moyen</string>
     <string name="options_high">Élevé</string>
@@ -832,6 +834,16 @@ Android n\'installera pas la version officielle par-dessus cette copie, car elle
     <string name="glue_rank_gladiator">Gladiateur</string>
     <string name="glue_rank_champion">Champion</string>
     <string name="glue_highest_rank_label">Rang le plus élevé</string>
+    <string name="glue_level">Niveau</string>
+    <string name="glue_unranked">Non classé</string>
+    <string name="glue_profile_list">Liste des profils</string>
+    <string name="glue_colon_wins">Victoires :</string>
+    <string name="glue_colon_losses">Défaites :</string>
+    <string name="glue_colon_win_percentage">% de victoires :</string>
+    <string name="glue_colon_current_icon">Icône actuelle :</string>
+    <string name="glue_key_select_icon">Choisir l’icône</string>
+    <string name="glue_bnet_icon_tip2">Victoires requises : %d</string>
+    <string name="glue_difficulty_text">Règle la difficulté des missions des campagnes.</string>
     <string name="profile_ach_chapters">Chapitres</string>
     <string name="profile_ach_none">Ces données de jeu ne contiennent aucun succès.</string>
     <string name="profile_ach_wins">%1$s : %2$d victoires</string>

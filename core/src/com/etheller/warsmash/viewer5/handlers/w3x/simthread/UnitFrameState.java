@@ -59,6 +59,8 @@ public final class UnitFrameState {
 	public static final int UNTARGETABLE_BY_LOCAL = 1 << 28;
 	/** The hero is drawn as a plain unit mark on the minimap. */
 	public static final int HIDE_HERO_MINIMAP = 1 << 29;
+	/** Paused, as a unit inside a transport, a burrow or a Kodo Beast is. */
+	public static final int PAUSED = 1 << 30;
 
 	// targetClass: how the local player sees the unit (cursor colour, targeting rejection)
 	public static final int TARGET_ALLY = 1;
@@ -127,6 +129,14 @@ public final class UnitFrameState {
 	/** Empties the state, keeping the arrays. */
 	public void clear() {
 		count = 0;
+	}
+
+	/** Empties the state and lets its arrays go. */
+	void trim() {
+		count = 0;
+		if (handle.length > 0) {
+			grow(0);
+		}
 	}
 
 	/** Makes room for one more row and returns its index; the caller sets every column of it. */

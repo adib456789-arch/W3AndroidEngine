@@ -52,12 +52,16 @@ public final class AssetPathFallback {
 		}
 		if (DataSourceFileHandle.isSoundPath(normalized)) {
 			// The speech of the creeps (the Stonemaul ogres' "What" lines) is in the language folder of the HD and DE
-			// packages only; the Classic data of the same install has none.
-			final String locale = GameLanguage.inGame().toLowerCase(Locale.US);
-			for (final String graphicsPackage : GRAPHICS_PACKAGES) {
-				final String localized = graphicsPackage + "\\_locales\\" + locale + ".w3mod\\" + normalized;
-				if (dataSource.has(localized)) {
-					return localized;
+			// packages only; the Classic data of the same install has none. The packages carry the speech of the
+			// data's own language, which a chosen language without a file of its own falls back to.
+			final String chosen = GameLanguage.inGame().toLowerCase(Locale.US);
+			final String own = GameLanguage.ofData().toLowerCase(Locale.US);
+			for (final String locale : own.equals(chosen) ? new String[] { chosen } : new String[] { chosen, own }) {
+				for (final String graphicsPackage : GRAPHICS_PACKAGES) {
+					final String localized = graphicsPackage + "\\_locales\\" + locale + ".w3mod\\" + normalized;
+					if (dataSource.has(localized)) {
+						return localized;
+					}
 				}
 			}
 		}

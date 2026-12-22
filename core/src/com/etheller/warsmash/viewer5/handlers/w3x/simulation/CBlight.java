@@ -23,6 +23,8 @@ public final class CBlight {
 	 * in a shape that depends only on the radius in tiles, {@link #getBlightCornerRadius}: up to one tile the four
 	 * tiles round the corner, at two tiles a fixed 22-tile shape that reaches one tile further toward -x, and beyond
 	 * that a tile circle one tile wider than the radius. A corner shows blight when all four tiles round it have it.
+	 * Measured: a corner that blight comes to takes the tileset's blight ground type for good, so ground freed of blight
+	 * again is that (Rough Dirt in Lordaeron Summer), not the ground it had before.
 	 */
 	public static void set(final CSimulation simulation, final float whichLocationX, final float whichLocationY,
 			final float radius, final boolean square, final boolean blighted) {
@@ -74,6 +76,9 @@ public final class CBlight {
 		}
 		float[] changedCorners = new float[32];
 		int changedCornerCount = 0;
+		float[] groundCorners = null;
+		int groundCornerCount = 0;
+		final CTerrainTypeChanges terrainTypeChanges = simulation.getTerrainTypeChanges();
 		for (int k = 0; k < changedCount; k++) {
 			final float tileX = centerX + (changedTiles[k * 2] * TILE);
 			final float tileY = centerY + (changedTiles[(k * 2) + 1] * TILE);
@@ -82,7 +87,20 @@ public final class CBlight {
 					final float cornerX = tileX + (a * TILE);
 					final float cornerY = tileY + (b * TILE);
 					final Corner corner = terrainData.getCorner(cornerX, cornerY);
-					if ((corner == null) || ((corner.getBlight() != 0) == blighted)) {
+					if (corner == null) {
+						continue;
+					}
+					// Measured: every corner of a blighted tile takes the blight ground type, also the edge corners that
+					// do not show blight, which gives blight its rim of that ground.
+					if (blighted && terrainTypeChanges.blight(simulation, cornerX, cornerY)) {
+						if (groundCorners == null) {
+							groundCorners = new float[changedCount * 8];
+						}
+						groundCorners[groundCornerCount * 2] = cornerX;
+						groundCorners[(groundCornerCount * 2) + 1] = cornerY;
+						groundCornerCount++;
+					}
+					if ((corner.getBlight() != 0) == blighted) {
 						continue;
 					}
 					if (blighted && !isCornerSurrounded(pathingGrid, cornerX, cornerY)) {
@@ -97,6 +115,10 @@ public final class CBlight {
 					changedCornerCount++;
 				}
 			}
+		}
+		if (groundCornerCount > 0) {
+			simulation.getSimulationRenderController()
+					.blightGroundChanged(Arrays.copyOf(groundCorners, groundCornerCount * 2));
 		}
 		if (changedCornerCount > 0) {
 			simulation.getSimulationRenderController()

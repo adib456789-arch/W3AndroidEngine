@@ -31,6 +31,14 @@ class SavedLambdaFieldsTest {
 			// Made with the map's script environment, which a load starts afresh; the save does not hold it.
 			"com.etheller.warsmash.parsers.jass.Jass2$CommonEnvironment#aiScriptStarter"));
 
+	/** Captured values that a save does not reach although their class can be. */
+	private static final Set<String> JUDGED_CAPTURES = new TreeSet<>(List.of(
+			// Unit enumerations made and used up inside one native call; the filter is a script expression object.
+			"com.etheller.warsmash.parsers.jass.GroupNatives$1#val$filter",
+			"com.etheller.warsmash.parsers.jass.GroupNatives$2#val$filter",
+			"com.etheller.warsmash.parsers.jass.GroupNatives$3#val$filter",
+			"com.etheller.warsmash.parsers.jass.GroupNatives$4#val$filter"));
+
 	@Test
 	void noSavedFieldIsFilledWithALambdaByAConstructor() throws Exception {
 		final Set<Class<?>> reachable = new HashSet<>();
@@ -55,6 +63,39 @@ class SavedLambdaFieldsTest {
 		}
 		found.removeAll(JUDGED);
 		assertTrue(found.isEmpty(), "filled with a lambda by a constructor, and so null after a load: " + found);
+	}
+
+	/**
+	 * A local or anonymous class keeps the values it uses from its method in hidden fields; one of a functional
+	 * interface type is most often a lambda, which comes back null after a load.
+	 */
+	@Test
+	void noSavedClassKeepsACapturedFunctionalValue() throws Exception {
+		final Set<Class<?>> reachable = new HashSet<>();
+		SavedFieldAuditTest.audit(new TreeSet<>(), new TreeSet<>(), new TreeSet<>(), reachable);
+		final Set<String> found = new TreeSet<>();
+		for (final Class<?> type : reachable) {
+			for (final Field field : type.getDeclaredFields()) {
+				if (field.isSynthetic() && field.getName().startsWith("val$") && isFunctional(field.getType())) {
+					found.add(type.getName() + "#" + field.getName());
+				}
+			}
+		}
+		found.removeAll(JUDGED_CAPTURES);
+		assertTrue(found.isEmpty(), "a captured lambda, null after a load: " + found);
+	}
+
+	private static boolean isFunctional(final Class<?> type) {
+		if (!type.isInterface()) {
+			return false;
+		}
+		int abstractMethods = 0;
+		for (final java.lang.reflect.Method method : type.getMethods()) {
+			if (Modifier.isAbstract(method.getModifiers()) && (method.getDeclaringClass() != Object.class)) {
+				abstractMethods++;
+			}
+		}
+		return abstractMethods == 1;
 	}
 
 	@Test

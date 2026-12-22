@@ -3,6 +3,7 @@ package com.etheller.warsmash.launcher;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 
 /**
@@ -15,7 +16,42 @@ public final class MapFiles {
 				"/mnt/user/0/primary/" };
 	}
 
+	/** The folders beside the app's caches that maps of the game data are extracted to; emptied between runs. */
+	private static String[] extractFolders() {
+		return new String[] { "/warsmash-casc/", "/rmsextract/" };
+	}
+
 	private MapFiles() {
+	}
+
+	/**
+	 * A map's path to be remembered in a replay, a save or a match: a copy extracted from the game data is gone after
+	 * the next start, so it is named as the game data name it; any other path stays as it is.
+	 */
+	public static String dataName(final String path) {
+		if (path == null) {
+			return null;
+		}
+		final String file = path.replace('\\', '/');
+		final String lower = file.toLowerCase(Locale.ROOT);
+		for (final String folder : extractFolders()) {
+			final int at = lower.lastIndexOf(folder);
+			if (at < 0) {
+				continue;
+			}
+			int start = at + folder.length();
+			// The storage's own folders stand before the name: war3.w3mod/_locales/enus.w3mod/maps/...
+			for (final String storage : new String[] { ".w3mod/", ".mpq/" }) {
+				final int end = lower.lastIndexOf(storage);
+				if (end >= start) {
+					start = end + storage.length();
+				}
+			}
+			if (lower.endsWith(".w3m") || lower.endsWith(".w3x")) {
+				return file.substring(start).replace('/', '\\');
+			}
+		}
+		return path;
 	}
 
 	/** Whether the path names a file of the device rather than of the game data. */

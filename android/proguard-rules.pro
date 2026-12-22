@@ -14,6 +14,12 @@
 # libGDX pools create their objects through the no-argument constructor by reflection.
 -keepclassmembers class com.badlogic.gdx.** { <init>(); }
 
+# SavedObjectGraph stores a libGDX object by its class and declared fields (name and type). R8 class
+# merging and field pruning changed that: an ArrayIterator got $r8$classId and its Array field became
+# Object, and LongMap lost loadFactor, so a release save was refused by a debug build of the same
+# commit. Keep the classes and their fields as written; their methods may still be shrunk.
+-keep class com.badlogic.gdx.** { <fields>; }
+
 -dontwarn javax.annotation.**
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn org.checkerframework.**

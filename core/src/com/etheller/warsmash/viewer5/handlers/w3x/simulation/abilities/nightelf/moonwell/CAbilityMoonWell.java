@@ -63,6 +63,11 @@ public class CAbilityMoonWell extends CAbilitySpellBase implements CAutocastAbil
 		removeWaterRenderComponent();
 	}
 
+	@Override
+	public void onUnitRemovedFromGame(final CSimulation game, final CUnit unit) {
+		removeWaterRenderComponent();
+	}
+
 	private void disableManaRegen(final CUnit unit) {
 		if (this.manaRegenActive) {
 			unit.setManaRegen(0);

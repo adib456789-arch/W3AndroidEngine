@@ -36,7 +36,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Gravity;
@@ -54,6 +56,7 @@ import com.etheller.warsmash.launcher.ProfileData;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.campaign.CCampaignProgress;
 import com.etheller.warsmash.viewer5.handlers.w3x.ui.menu.CampaignCatalog;
 import com.etheller.warsmash.GlueBackdropRenderer;
+import com.etheller.warsmash.launcher.BackdropMotion;
 import com.etheller.warsmash.launcher.CampaignChoice;
 import com.etheller.warsmash.launcher.DataFolderCheck;
 import com.etheller.warsmash.launcher.DataPackage;
@@ -139,6 +142,8 @@ public class LauncherActivity extends AndroidApplication {
 	private GameResult returned;
 	/** The campaign mission's result the Missions page shows instead of the chapters, until Continue or Back. */
 	GameResult campaignResult;
+	/** The next mission is being started straight after a cinematic: the screen stays black instead of showing a page. */
+	boolean goingOn;
 	private boolean returnedUnexpectedly;
 	/** When the game that closed unexpectedly was started: a save made since then is its autosave. */
 	private long returnedLaunched;
@@ -620,7 +625,7 @@ public class LauncherActivity extends AndroidApplication {
 	private void logMenuState() {
 		final File track = menuMusic();
 		Log.i(TAG, "Menu: animated background option=" + this.preferences.getBoolean(KEY_ANIMATED, true)
-				+ " system animations=" + ValueAnimator.areAnimatorsEnabled() + " scene renderer="
+				+ " system animations=" + systemAnimatorsEnabled() + " battery saver=" + powerSaving() + " scene renderer="
 				+ (this.renderer != null) + "; music option=" + this.preferences.getBoolean(KEY_MUSIC, true)
 				+ " track=" + (track == null ? "none in the skin cache" : track.getName()) + " playing="
 				+ (this.music != null) + " page=" + this.shown);
@@ -643,7 +648,7 @@ public class LauncherActivity extends AndroidApplication {
 	/** The original menu music plays while the launcher shows a page and the Menu music box is on (Prep is silent). */
 	void updateMusic() {
 		final File track = menuMusic();
-		final boolean wanted = this.resumed && (this.shown != PAGE_PREP) && (track != null)
+		final boolean wanted = this.resumed && (this.shown != PAGE_PREP) && !this.goingOn && (track != null)
 				&& this.preferences.getBoolean(KEY_MUSIC, true);
 		if (!wanted) {
 			stopMusic();
@@ -734,7 +739,7 @@ public class LauncherActivity extends AndroidApplication {
 	}
 
 	private void goBack() {
-		if (this.launching) {
+		if (this.launching || (this.goingOn && this.checkingMap)) {
 			return;
 		}
 		if (this.dialogs.dialog != null) {
@@ -805,6 +810,29 @@ public class LauncherActivity extends AndroidApplication {
 	static final String HINT_TAG = "launcher-hint";
 
 	void setPage(final FrameLayout view, final int kind) {
+		setPage(view, kind, false);
+	}
+
+	/** A black screen in place of the missions page while the mission after a cinematic is started. */
+	void showGoingOn() {
+		// The other pages read the skin's art with their rail, which this one has not.
+		this.art = new SkinCache.Art(this.cache);
+		final FrameLayout black = new FrameLayout(this);
+		black.setBackgroundColor(Color.BLACK);
+		setPage(black, PAGE_MISSIONS, true);
+	}
+
+	/** The mission after a cinematic cannot start: its campaign's page shows, for the message that tells why. */
+	void stopGoingOn() {
+		if (this.goingOn) {
+			this.goingOn = false;
+			this.campaignResult = null;
+			this.campaignPage.showMissions();
+		}
+	}
+
+	private void setPage(final FrameLayout view, final int kind, final boolean black) {
+		this.goingOn = black;
 		for (final BackdropView backdrop : this.backdrops) {
 			backdrop.stop();
 		}
@@ -880,7 +908,7 @@ public class LauncherActivity extends AndroidApplication {
 
 	/** Once: the session logs are on by default, so the player is told what they keep and where to turn them off. */
 	private void showSessionLogNotice() {
-		if (this.preferences.getBoolean(KEY_SESSION_LOG_NOTICE, false)) {
+		if (this.goingOn || this.preferences.getBoolean(KEY_SESSION_LOG_NOTICE, false)) {
 			return;
 		}
 		this.preferences.edit().putBoolean(KEY_SESSION_LOG_NOTICE, true).apply();
@@ -934,7 +962,29 @@ public class LauncherActivity extends AndroidApplication {
 	}
 
 	boolean animated() {
-		return this.preferences.getBoolean(KEY_ANIMATED, true) && ValueAnimator.areAnimatorsEnabled();
+		return this.preferences.getBoolean(KEY_ANIMATED, true) && backdropMayMove();
+	}
+
+	/**
+	 * The recordings and the live scene behind the pages are no animators. Battery Saver switches the animators off for
+	 * the whole system, which must not freeze the background of a player who kept the option on; only the player's own
+	 * "remove animations" (an animator scale of 0) keeps it still.
+	 */
+	private boolean backdropMayMove() {
+		return BackdropMotion.mayMove(systemAnimatorsEnabled(), powerSaving(), animatorScale());
+	}
+
+	boolean systemAnimatorsEnabled() {
+		return ValueAnimator.areAnimatorsEnabled();
+	}
+
+	boolean powerSaving() {
+		final PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+		return (power != null) && power.isPowerSaveMode();
+	}
+
+	private float animatorScale() {
+		return Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
 	}
 
 	/**
@@ -1017,6 +1067,7 @@ public class LauncherActivity extends AndroidApplication {
 		// Only one game runs at a time: this is where every page's start action ends up.
 		final LaunchGuard.Blocked blocked = LaunchGuard.check(request);
 		if (blocked != null) {
+			stopGoingOn();
 			this.lanPage.showBlocked(blocked, () -> launchGame(request, returnPage));
 			return;
 		}
@@ -1039,6 +1090,7 @@ public class LauncherActivity extends AndroidApplication {
 				if (request.lan) {
 					lan().launchFailed();
 				}
+				stopGoingOn();
 			}
 			else if (issue == MapIssue.NONE) {
 				beginLaunch(request, returnPage);
@@ -1047,6 +1099,7 @@ public class LauncherActivity extends AndroidApplication {
 				lan().launchRefused(issue);
 			}
 			else {
+				stopGoingOn();
 				this.dialogs.showMessage(getString(R.string.game_not_started), this.customPage.issueText(issue, false));
 			}
 		});
@@ -1055,6 +1108,7 @@ public class LauncherActivity extends AndroidApplication {
 	private void beginLaunch(final LaunchRequest request, final int returnPage) {
 		final LaunchGuard.Blocked blocked = LaunchGuard.check(request);
 		if (blocked != null) {
+			stopGoingOn();
 			this.lanPage.showBlocked(blocked, () -> launchGame(request, returnPage));
 			return;
 		}

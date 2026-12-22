@@ -1104,6 +1104,11 @@ public class War3MapRenderController implements SimulationRenderController, Rend
 	}
 
 	@Override
+	public void blightGroundChanged(final float[] cornerPositions) {
+		this.viewer.blightGroundChanged(cornerPositions);
+	}
+
+	@Override
 	public void adjustTerrain(int[] rect, float[] modBuffer) {
 		this.viewer.terrain.updateGroundBuffer(rect, modBuffer);
 	}

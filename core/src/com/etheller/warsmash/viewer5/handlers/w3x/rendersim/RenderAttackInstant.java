@@ -61,7 +61,8 @@ public class RenderAttackInstant implements RenderEffect {
 			war3MapViewer.worldScene.removeInstance(this.modelInstance);
 			return true;
 		}
-		final boolean everythingDone = this.modelInstance.sequenceEnded;
+		// Without a scene it left with the unit it was on, and its clock stands.
+		final boolean everythingDone = this.modelInstance.sequenceEnded || (this.modelInstance.scene == null);
 		if (everythingDone) {
 			war3MapViewer.worldScene.removeInstance(this.modelInstance);
 		}

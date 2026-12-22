@@ -1958,8 +1958,13 @@ public final class GameUI extends AbstractUIFrame implements UIFrame {
 			simpleFrame.setSetAllPoints(true);
 			registerName(frameDefinition.getName(), simpleFrame);
 			for (final FrameDefinition childDefinition : frameDefinition.getInnerFrames()) {
-				simpleFrame.add(inflate(childDefinition, simpleFrame, frameDefinition,
-						inDecorateFileNames || childDefinition.has("DecorateFileNames")));
+				final UIFrame inflatedChild = inflate(childDefinition, simpleFrame, frameDefinition,
+						inDecorateFileNames || childDefinition.has("DecorateFileNames"));
+				// A picture that gives no size or points covers its frame, as a status bar's border expects.
+				if ((childDefinition.getFrameClass() == FrameClass.Texture) && isUnplaced(childDefinition)) {
+					inflatedChild.setSetAllPoints(true);
+				}
+				simpleFrame.add(inflatedChild);
 			}
 			inflatedFrame = simpleFrame;
 			break;

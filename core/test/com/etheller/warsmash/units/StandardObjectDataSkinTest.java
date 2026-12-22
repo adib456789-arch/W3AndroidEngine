@@ -75,6 +75,25 @@ class StandardObjectDataSkinTest {
 	}
 
 	@Test
+	void aMapsCellWinsOverAFieldTheSkinGivesPerQuality() throws Exception {
+		// hfoo: the map's own size; hkni: the map repeats the game's, which each graphics set may show at its own size
+		final DataSource game = new FolderDataSource(folder("perQuality", "UI/WorldEditGameStrings.txt",
+				"[WorldEditStrings]\r\n", "Units/UnitSkin.txt",
+				"[hfoo]\r\nmodelScale:de=0.95\r\nmodelScale:hd=1.2\r\nmodelScale:sd=1\r\n"
+						+ "[hkni]\r\nmodelScale:de=0.95\r\nmodelScale:hd=1.2\r\nmodelScale:sd=1\r\n").toPath());
+		final DataSource map = new FolderDataSource(folder("map", "Units/UnitUI.slk",
+				"ID;PWXL;N;E\r\nB;X2;Y3;D0\r\nC;Y1;X1;K\"unitUIID\"\r\nC;X2;K\"modelScale\"\r\n"
+						+ "C;Y2;X1;K\"hfoo\"\r\nC;X2;K0.5\r\nC;Y3;X1;K\"hkni\"\r\nC;X2;K1\r\nE\r\n").toPath());
+		final DataSource data = new CompoundDataSource(Arrays.asList(game, map));
+		final WarcraftData classic = new StandardObjectData(data, GraphicsSet.CLASSIC, map).getStandardUnits();
+		assertEquals("0.5", classic.get("hfoo").getField("modelScale"));
+		assertEquals("1", classic.get("hkni").getField("modelScale"));
+		final WarcraftData hd = new StandardObjectData(data, GraphicsSet.REFORGED, map).getStandardUnits();
+		assertEquals("0.5", hd.get("hfoo").getField("modelScale"));
+		assertEquals("1.2", hd.get("hkni").getField("modelScale"));
+	}
+
+	@Test
 	void aMapWithItsOwnSkinKeepsIt() throws Exception {
 		final File map = folder("map", "Units/UnitUI.slk",
 				UNIT_UI_HEADER + "C;Y2;X1;K\"hfoo\"\r\nC;X2;K\"units\\creeps\\ogre\\ogre\"\r\nE\r\n", //

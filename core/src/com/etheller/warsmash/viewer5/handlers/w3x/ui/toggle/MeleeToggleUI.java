@@ -531,6 +531,11 @@ public class MeleeToggleUI implements WarsmashUI {
 	}
 
 	@Override
+	public void hiddenByScript(final CUnit whichUnit) {
+		this.meleeUI.hiddenByScript(whichUnit);
+	}
+
+	@Override
 	public void removedItem(final CItem whichItem) {
 		this.meleeUI.removedItem(whichItem);
 	}

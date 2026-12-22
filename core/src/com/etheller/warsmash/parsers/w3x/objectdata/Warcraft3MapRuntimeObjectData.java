@@ -239,6 +239,10 @@ public final class Warcraft3MapRuntimeObjectData {
 				meta[5], changesets[0].upgrades));
 		loading.steps.add(() -> {
 			for (final WarcraftData data : standard) {
+				// The item text files also hold the tech equivalents, which are read from the table.
+				if (data != standard[1]) {
+					data.dropRowsWithoutObject();
+				}
 				data.compactFields();
 			}
 			loading.result = new Warcraft3MapRuntimeObjectData(standard[0], standard[1], standard[3], standard[2],

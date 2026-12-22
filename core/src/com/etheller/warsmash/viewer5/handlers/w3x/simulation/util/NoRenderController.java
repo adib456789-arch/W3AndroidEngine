@@ -408,6 +408,11 @@ public class NoRenderController implements SimulationRenderController {
 	}
 
 	@Override
+	public void blightGroundChanged(final float[] cornerPositions) {
+		this.world.blightGroundChanged(cornerPositions);
+	}
+
+	@Override
 	public void setTerrainDeformation(final int column, final int row, final int width, final int height,
 			final float[] offsets) {
 		this.world.setTerrainDeformation(column, row, width, height, offsets);

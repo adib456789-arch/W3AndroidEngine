@@ -10,4 +10,10 @@ public class EventObjectUbrEmitter extends EventObjectEmitter<EventObjectEmitter
 		return new EventObjectUbr(this);
 	}
 
+	@Override
+	public void kill(final EventObjectUbr object) {
+		object.removeFromGround();
+		super.kill(object);
+	}
+
 }

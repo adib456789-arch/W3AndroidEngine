@@ -612,8 +612,20 @@ public class CAbilityHero extends AbstractCAbility {
 	}
 
 	public void addXp(final CSimulation simulation, final CUnit unit, final int xp, final boolean showEffect) {
+		gainXp(simulation, unit, xp * simulation.getPlayer(unit.getPlayerIndex()).getHandicapXP(), showEffect);
+	}
+
+	/**
+	 * Measured on 1.29: the XP a script gives (AddHeroXP, SetHeroXP, SetHeroLevel) is not scaled by the player's XP
+	 * handicap, which only scales what the hero earns.
+	 */
+	public void addXpUnscaled(final CSimulation simulation, final CUnit unit, final int xp, final boolean showEffect) {
+		gainXp(simulation, unit, xp, showEffect);
+	}
+
+	private void gainXp(final CSimulation simulation, final CUnit unit, final float xp, final boolean showEffect) {
 		final int before = this.xp;
-		this.xp += xp * simulation.getPlayer(unit.getPlayerIndex()).getHandicapXP();
+		this.xp += xp;
 		simulation.getPlayer(unit.getPlayerIndex()).addExperienceGained(this.xp - before);
 		levelUpHero(simulation, unit, showEffect, true);
 		clampXpAtLevelCap(simulation);
@@ -636,9 +648,8 @@ public class CAbilityHero extends AbstractCAbility {
 	// hero's current xp.
 	// setXp cannot be used to decrease the hero's xp or level.
 	public void setXp(final CSimulation simulation, final CUnit unit, final int xp, final boolean showEyeCandy) {
-		final int newXpVal = xp * Math.round(simulation.getPlayer(unit.getPlayerIndex()).getHandicapXP());
-		if (newXpVal > this.xp) {
-			addXp(simulation, unit, newXpVal - this.xp, showEyeCandy);
+		if (xp > this.xp) {
+			addXpUnscaled(simulation, unit, xp - this.xp, showEyeCandy);
 		}
 	}
 
@@ -647,10 +658,7 @@ public class CAbilityHero extends AbstractCAbility {
 		final CGameplayConstants gameplayConstants = simulation.getGameplayConstants();
 		final int neededTotalXp = gameplayConstants.getNeedHeroXPSum(level - 1);
 		if (this.xp < neededTotalXp) {
-			addXp(simulation, unit,
-					(int) Math.ceil(
-							(neededTotalXp - this.xp) / simulation.getPlayer(unit.getPlayerIndex()).getHandicapXP()),
-					showEffect);
+			addXpUnscaled(simulation, unit, neededTotalXp - this.xp, showEffect);
 		}
 		// Measured: a level below the hero's own changes nothing; only UnitStripHeroLevel lowers a level.
 	}

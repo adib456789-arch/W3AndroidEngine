@@ -56,6 +56,7 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.targeting
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.targeting.AbilityTargetVisitor;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.types.CAbilityType;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.buff.ABGenericTimedBuff;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilitybuilder.buff.ABTimedTransformationBuff;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.BehaviorAbilityVisitor;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.CBehavior;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.CBehaviorAttack;
@@ -109,6 +110,7 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.timers.CTimer;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.JassGameEventsWar3;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.enumtypes.CDamageType;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.trigger.enumtypes.CEffectType;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.util.SimulationRenderComponent;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.unit.CUnitAppliedUpgrade;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.unit.CUnitBehaviorChangeListener;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.unit.CUnitTypeJass;
@@ -196,11 +198,17 @@ public class CUnit extends CWidget implements GoneFromGame {
 
 	private int cooldownEndTime = 0;
 	private int lastWalkTick = Integer.MIN_VALUE / 2;
+	/** How far the last walking step took the unit, and the step it belongs to. */
+	private float lastStepX;
+	private float lastStepY;
+	private int lastStepTick = Integer.MIN_VALUE / 2;
 	int playerIndex;
 	int fakePlayerIndex;
 
 	final List<CAbility> abilities = new ArrayList<>();
 	private final List<CAbility> disabledAbilities = new ArrayList<>();
+	/** The target art of the passive item abilities the unit has (a worn weapon or shield); null while it has none. */
+	private Map<CAbility, SimulationRenderComponent> itemAbilityArt;
 	final Set<CUnitAppliedUpgrade> appliedUpgrades = new LinkedHashSet<>();
 	final List<Trigger> onTickTriggers = new ArrayList<>();
 
@@ -328,6 +336,7 @@ public class CUnit extends CWidget implements GoneFromGame {
 	transient boolean regionEventsLate;
 	transient boolean regionEventsSnapshot;
 	transient float deadScriptLife = Float.NaN;
+	transient int deadScriptLifeTurnTick;
 	transient List<PendingRegionEvent> pendingRegionEvents;
 
 	private final IntIntMap rawcodeToCooldownExpireTime = new IntIntMap(4);
@@ -386,6 +395,17 @@ public class CUnit extends CWidget implements GoneFromGame {
 		CUnitStats.computeAllDerivedFields(this);
 	}
 
+	/** A unit that is gone from the game, for an id that stays taken; see {@link GoneUnit}. */
+	static CUnit gone(final int handleId, final int playerIndex, final War3ID typeId, final CUnitType unitType) {
+		final CUnit unit = new CUnit(handleId, playerIndex, 0, 0, 0, typeId, 0, 0, 0, 0, 0, 0, 0, 0, unitType);
+		unit.hidden = true;
+		unit.removedFromGame = true;
+		unit.unitAnimationListener = CUnitAnimationListener.NONE;
+		unit.releaseHandle();
+		unit.keepHandleId();
+		return unit;
+	}
+
 	public void beginBehavior(final CSimulation game, final CBehavior behavior) {
 		CUnitOrders.beginBehavior(this, game, behavior);
 	}
@@ -409,6 +429,16 @@ public class CUnit extends CWidget implements GoneFromGame {
 	/** Whether the unit is in a fight it took up by itself (acquired a target, answered a call for help), not one it was ordered into. */
 	public boolean isFightingByItself() {
 		return this.aggro.postFight || this.aggro.guardEngaged;
+	}
+
+	/** Whether the unit takes targets it was not ordered to attack; Wind Walk and Invisibility keep it from that. */
+	public boolean isAttackingByItself() {
+		return this.auto.autoAttack;
+	}
+
+	/** Ends such a fight without the walk back to the unit's post. */
+	public void endFightWithoutReturn() {
+		CUnitAggro.endFightWithoutReturn(this);
 	}
 
 	/**
@@ -615,6 +645,26 @@ public class CUnit extends CWidget implements GoneFromGame {
 	public void unregisterOnTickEvent(final Trigger trigger) {
 		this.onTickTriggers.remove(trigger);
 		this.stateNotifier.abilitiesChanged();
+	}
+
+	/** A change of unit type adds the abilities the unit keeps once more, and their art goes on the new model. */
+	void showItemAbilityArt(final CSimulation simulation, final CAbility ability) {
+		if (!CItemAbilityArt.isShown(ability.getCode())) {
+			return;
+		}
+		hideItemAbilityArt(ability);
+		if (this.itemAbilityArt == null) {
+			this.itemAbilityArt = new HashMap<>();
+		}
+		this.itemAbilityArt.put(ability,
+				simulation.createPersistentSpellEffectOnUnit(this, ability.getAlias(), CEffectType.TARGET));
+	}
+
+	void hideItemAbilityArt(final CAbility ability) {
+		final SimulationRenderComponent art = this.itemAbilityArt == null ? null : this.itemAbilityArt.remove(ability);
+		if (art != null) {
+			art.remove();
+		}
 	}
 
 	public void add(final CSimulation simulation, final CAbility ability) {
@@ -907,6 +957,24 @@ public class CUnit extends CWidget implements GoneFromGame {
 		return CUnitAcquisition.autoAcquireTargets(this, game, disableMove);
 	}
 
+	/** The attack on a target it could not reach is over: the unit looks for another one only a while later. */
+	public void delayNextIdleLook(final CSimulation game, final boolean walked) {
+		this.acquisition.idleLookHeldUntilTick = game.getGameTurnTick()
+				+ (walked ? CUnitAcquisition.IDLE_ACQUIRE_SCAN_TICKS : CUnitAcquisition.NO_WAY_LOOK_TICKS);
+	}
+
+	public void rememberUnreachable(final CSimulation game, final CUnit target) {
+		CUnitAcquisition.rememberUnreachable(this, game, target);
+	}
+
+	public boolean isKnownUnreachable(final CSimulation game, final CUnit target) {
+		return CUnitAcquisition.isKnownUnreachable(this, game, target);
+	}
+
+	public boolean isIdleLookHeld(final int tick) {
+		return tick < this.acquisition.idleLookHeldUntilTick;
+	}
+
 	public boolean autoAcquireIdleTargets(final CSimulation game, final boolean disableMove) {
 		return CUnitAcquisition.autoAcquireIdleTargets(this, game, disableMove);
 	}
@@ -921,9 +989,6 @@ public class CUnit extends CWidget implements GoneFromGame {
 	}
 
 	void tryCreepCast(final CSimulation game) {
-		if (!game.isNeutralAggressive(this.playerIndex)) {
-			game.getHarmfulAreas().stepOut(game, this);
-		}
 		CUnitAcquisition.tryCreepCast(this, game);
 	}
 
@@ -993,6 +1058,11 @@ public class CUnit extends CWidget implements GoneFromGame {
 	}
 
 	/** Infinite for a corpse that never decays: its decay animation then holds its first frame. */
+	/** How long the body takes to lose its flesh; endless for a corpse its Graveyard keeps. */
+	public float getFleshDecayTime(final CSimulation game) {
+		return this.death.lastingCorpse ? Float.POSITIVE_INFINITY : game.getGameplayConstants().getDecayTime();
+	}
+
 	public float getEndingDecayTime(final CSimulation game) {
 		if (this.death.lastingCorpse) {
 			return Float.POSITIVE_INFINITY;
@@ -1102,6 +1172,28 @@ public class CUnit extends CWidget implements GoneFromGame {
 
 	public void markWalked(final int gameTurnTick) {
 		this.lastWalkTick = gameTurnTick;
+	}
+
+	/**
+	 * What the unit still has to walk of the last step at the time the current timer expired. A step moves every unit at
+	 * once and then runs the timers that expired inside it; in 1.29 a unit walks on between the steps, so a script sees
+	 * it on its way, not where the step ends (a map's 0.005 s timer reads a new place every time).
+	 */
+	public float getStepRestX(final CSimulation game) {
+		return this.lastStepTick == (game.getGameTurnTick() - 1) ? this.lastStepX * game.getStepRest() : 0;
+	}
+
+	public float getStepRestY(final CSimulation game) {
+		return this.lastStepTick == (game.getGameTurnTick() - 1) ? this.lastStepY * game.getStepRest() : 0;
+	}
+
+	/** Measured on 1.29: a stop, a pause or a new place given by a script holds the unit where it is on its way. */
+	void haltStep(final CSimulation game) {
+		final float restX = getStepRestX(game);
+		final float restY = getStepRestY(game);
+		if ((restX != 0) || (restY != 0)) {
+			setPoint(getX() - restX, getY() - restY, game.getWorldCollision(), game.getRegionManager());
+		}
 	}
 
 	/**
@@ -1255,6 +1347,22 @@ public class CUnit extends CWidget implements GoneFromGame {
 	/** Where this unit would stand put at the point with the cells up to skipCells round the point's own taken; null when none is free. */
 	public float[] findFreePointBeyond(final float x, final float y, final CSimulation game, final int skipCells) {
 		return CUnitPlacement.findFreePointBeyond(this, x, y, game, skipCells);
+	}
+
+	public void walkTo(final float newX, final float newY, final CWorldCollision collision,
+			final CRegionManager regionManager, final int gameTurnTick) {
+		final boolean sameStep = this.lastStepTick == gameTurnTick;
+		final float stepX = (newX - getX()) + (sameStep ? this.lastStepX : 0);
+		final float stepY = (newY - getY()) + (sameStep ? this.lastStepY : 0);
+		setPoint(newX, newY, collision, regionManager);
+		this.lastStepX = stepX;
+		this.lastStepY = stepY;
+		this.lastStepTick = gameTurnTick;
+	}
+
+	/** The unit is where it is to be: nothing of its last step is still to be walked (see getStepRestX). */
+	public void clearStepDistance() {
+		this.lastStepTick = Integer.MIN_VALUE / 2;
 	}
 
 	public void setPoint(final float newX, final float newY, final CWorldCollision collision,
@@ -1919,6 +2027,14 @@ public class CUnit extends CWidget implements GoneFromGame {
 		CUnitDeath.becomeCorpse(this, game, flesh, lasting);
 	}
 
+	public void suspendDecay(final CSimulation game, final boolean suspended) {
+		CUnitDeath.suspendDecay(this, game, suspended);
+	}
+
+	public void endLastingCorpse(final CSimulation game) {
+		CUnitDeath.endLastingCorpse(this, game);
+	}
+
 	public void holdCorpse(final CSimulation game) {
 		CUnitDeath.holdCorpse(this, game);
 	}
@@ -2125,7 +2241,18 @@ public class CUnit extends CWidget implements GoneFromGame {
 		this.computeUnitState(null, StateModBuffType.PAUSED);
 	}
 
-	/** Pausing a unit ends the channel of a spell it is held in (measured on 1.29: the cast ends with its end event). */
+	/**
+	 * The same spell cast again while it channels starts over in the behavior it already runs in, so no change of
+	 * behavior ends the first cast; what that one holds (a beam, buffs) goes before the new one begins.
+	 */
+	public void endChannelBeforeRecast(final CSimulation game, final CAbility ability) {
+		final CBehavior behavior = this.orders.currentBehavior;
+		if ((behavior != null) && (behavior.getCastAbility() == ability) && behavior.isChanneling()) {
+			behavior.end(game, true);
+		}
+	}
+
+	/** Ends the channel of a spell the unit is held in (measured on 1.29: the cast ends with its end event). */
 	private void interruptChannel(final CSimulation game) {
 		if (isDead() || (this.orders.currentBehavior == null) || !this.orders.currentBehavior.isChanneling()) {
 			return;
@@ -2172,8 +2299,12 @@ public class CUnit extends CWidget implements GoneFromGame {
 	/** PauseUnit from a script: a pause that stops an unpaused unit also separates it from units it overlaps. */
 	public void pauseByScript(final boolean paused, final CSimulation game) {
 		final boolean wasPaused = this.paused;
-		if (paused && !wasPaused) {
+		// 1.29: a pause ends a channel, but one that refuses other orders goes on through it with its time running
+		if (paused && !wasPaused && !this.channelOrdersLocked) {
 			interruptChannel(game);
+		}
+		if (paused && !wasPaused) {
+			haltStep(game);
 		}
 		this.scriptPaused = paused;
 		setPaused(paused);
@@ -2481,6 +2612,15 @@ public class CUnit extends CWidget implements GoneFromGame {
 
 	public void queueRevivingHero(final CSimulation game, final CUnit hero) {
 		CUnitProduction.queueRevivingHero(this, game, hero);
+	}
+
+	public void keepFormUntilRevived(final ABTimedTransformationBuff form) {
+		this.death.formUntilRevived = form;
+	}
+
+	/** Puts a hero that died in a timed form back in its own, when it comes to life. */
+	public void leaveFormOfDeath(final CSimulation game) {
+		CUnitProduction.leaveFormOfDeath(this, game);
 	}
 
 	public void reviveHeroAt(final CSimulation game, final CUnit reviver, final float lifeFactor,
@@ -2927,15 +3067,38 @@ public class CUnit extends CWidget implements GoneFromGame {
 
 	/** A unit state as a script reads it, at the exact time of the timer now firing. */
 	/**
-	 * Measured on 1.29: a script can write the life of a dead unit and read the value back, but the unit stays dead
-	 * and the value takes no part in the game.
+	 * Measured on 1.29: a unit dead before the game starts (killed or made a corpse in the map's main or by a 0 s timer)
+	 * reads, from the game's first moments, as much life as it would regenerate in a ten-thousandth of a second (a
+	 * Footman 0.000025, a Ghoul off the blight 0), so IsUnitDeadBJ no longer holds for it and
+	 * CreatePermanentCorpseLocBJ does not keep its corpse; a unit that dies later reads 0.
 	 */
-	public void setDeadScriptLife(final float value) {
+	static final float START_DEAD_LIFE_PER_REGEN = 0.0001f;
+	private static final int START_TURNS = 1;
+
+	/**
+	 * Measured on 1.29: a script can write the life of a dead unit and read the value back, but the unit stays dead
+	 * and the value takes no part in the game. What it writes to a unit dead before the game starts holds only until
+	 * the game sets that unit's life.
+	 */
+	public void setDeadScriptLife(final CSimulation game, final float value) {
 		this.deadScriptLife = Math.min(value, getMaximumLife());
+		this.deadScriptLifeTurnTick = game.getGameTurnTick();
 	}
 
-	public float getScriptLife() {
-		return (isDead() && !Float.isNaN(this.deadScriptLife)) ? this.deadScriptLife : getLife();
+	public float getScriptLife(final CSimulation game) {
+		if (isDead()) {
+			final boolean deadAtStart = this.death.diedTurnTick <= START_TURNS;
+			final boolean started = game.getGameTurnTick() > START_TURNS;
+			if (!Float.isNaN(this.deadScriptLife)
+					&& (!deadAtStart || !started || (this.deadScriptLifeTurnTick > START_TURNS))) {
+				return this.deadScriptLife;
+			}
+			if (deadAtStart && started) {
+				return Math.max(0, CUnitStats.lifeRegenPerSecond(this, game)) * START_DEAD_LIFE_PER_REGEN;
+			}
+			return 0;
+		}
+		return getLife();
 	}
 
 	public float getScriptUnitState(final CSimulation game, final CUnitState whichUnitState) {

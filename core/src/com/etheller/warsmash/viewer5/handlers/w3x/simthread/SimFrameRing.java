@@ -50,7 +50,7 @@ public final class SimFrameRing {
 		if ((sequence - released) >= frames.length) {
 			return null;
 		}
-		final SimFrame frame = frames[(int) (sequence % frames.length)];
+		final SimFrame frame = takeFrame(sequence);
 		frame.reset(pool);
 		frame.sequence = sequence;
 		writing = frame;
@@ -58,6 +58,27 @@ public final class SimFrameRing {
 			onBegin.accept(frame);
 		}
 		return frame;
+	}
+
+	/**
+	 * Writer. The frame released last takes the place of the one in the slot, whose turn comes later: a frame keeps the
+	 * arrays it has grown, so going round all slots grew the arrays of every one, while the reader holds a few. The one
+	 * that waits lets its arrays go: a slot the writer reaches only when the reader falls far behind.
+	 */
+	private SimFrame takeFrame(final long sequence) {
+		final int slot = (int) (sequence % frames.length);
+		final long freed = released - 1;
+		if (freed >= 0) {
+			final int freedSlot = (int) (freed % frames.length);
+			final SimFrame frame = frames[freedSlot];
+			if (frame != frames[slot]) {
+				// Both are released; the events of the one that waits for its turn go back to the pool now.
+				frames[slot].trim(pool);
+				frames[freedSlot] = frames[slot];
+				frames[slot] = frame;
+			}
+		}
+		return frames[slot];
 	}
 
 	/** Writer: what is to go first into every frame begun from now on (events that found the ring full). */
